@@ -25,7 +25,7 @@ function nomeExibido(c: { nome: string | null; estado: WaEstado }) {
 
 export default function Whatsapp() {
   const { dados: conversas, erro, recarregar } = useApi<WaConversa[]>('/api/whatsapp/conversas', 20000, ['whatsapp'])
-  const { dados: estado } = useApi<{ ativo: boolean }>('/api/whatsapp/estado')
+  const { dados: estado } = useApi<{ ativo: boolean; recebimento?: boolean; envio?: boolean }>('/api/whatsapp/estado')
   const [params, setParams] = useSearchParams()
   const [filtro, setFiltro] = useState('ativas')
   const sel = params.get('c')
@@ -47,9 +47,14 @@ export default function Whatsapp() {
         {naFila > 0 && <span className="inline-flex items-center gap-2 rounded-full border border-media/30 bg-media/[0.08] px-3 py-1.5 text-[12.5px] font-medium"><Led cor="var(--color-media)" pulsa />{naFila} na fila</span>}
       </div>
 
-      {estado && !estado.ativo && (
+      {estado && estado.recebimento === false && (
         <div className="rounded-xl border border-media/30 bg-media/[0.08] px-4 py-3 text-[12.5px] text-tinta-2">
-          A integração do WhatsApp ainda não está configurada no servidor (variáveis <code className="num">WHATSAPP_TOKEN</code> e <code className="num">WHATSAPP_PHONE_ID</code>). As conversas aparecem aqui assim que o webhook estiver no ar.
+          O recebimento do WhatsApp ainda não está no ar no servidor (defina <code className="num">WHATSAPP_PHONE_ID</code> e <code className="num">WHATSAPP_VERIFY_TOKEN</code> e registre o webhook na Meta). As conversas aparecem aqui assim que o webhook estiver ativo.
+        </div>
+      )}
+      {estado && estado.recebimento !== false && estado.envio === false && (
+        <div className="rounded-xl border border-fibra/25 bg-fibra/[0.07] px-4 py-3 text-[12.5px] text-tinta-2">
+          <span className="font-medium text-tinta">Recebimento ativo.</span> As mensagens dos clientes chegam aqui normalmente. As respostas ao cliente pelo WhatsApp estão desativadas (dependem do <code className="num">WHATSAPP_TOKEN</code> e da verificação da conta na Meta) — registre o atendimento pelos chamados.
         </div>
       )}
 

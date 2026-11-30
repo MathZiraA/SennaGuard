@@ -236,7 +236,8 @@ def _atualizar_status(s: dict):
 # ---------------------------------------------------------------- painel (só a equipe)
 @router.get("/api/whatsapp/estado")
 def estado(_=auth.exigir("whatsapp")):
-    return {"ativo": ativo()}
+    # recebimento depende só do webhook (PHONE_ID + VERIFY_TOKEN); envio precisa do TOKEN
+    return {"ativo": ativo(), "recebimento": bool(PHONE_ID and VERIFY_TOKEN), "envio": ativo()}
 
 
 @router.get("/api/whatsapp/equipe")
