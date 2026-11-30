@@ -230,9 +230,9 @@ function Avisos() {
             </div>
           </Grupo>
         )}
-        <Grupo titulo="Chamados">
-          {equipe && <Chave rotulo="Chamados novos" dica="Todo chamado aberto pela Filial ou pela equipe." ligado={n.chamados_equipe} onChange={mudar('chamados_equipe')} />}
-          <Chave rotulo={equipe ? 'Respostas nos chamados em que estou' : 'Respostas da equipe nos meus chamados'} ligado={n.chamados} onChange={mudar('chamados')} />
+        <Grupo titulo="Tickets">
+          {equipe && <Chave rotulo="Tickets novos" dica="Todo ticket aberto pela Filial ou pela equipe." ligado={n.chamados_equipe} onChange={mudar('chamados_equipe')} />}
+          <Chave rotulo={equipe ? 'Respostas nos tickets em que estou' : 'Respostas da equipe nos meus tickets'} ligado={n.chamados} onChange={mudar('chamados')} />
         </Grupo>
         <Grupo titulo="Outros">
           <Chave rotulo="Manutenções programadas" ligado={n.manutencao} onChange={mudar('manutencao')} />
@@ -241,7 +241,7 @@ function Avisos() {
         </Grupo>
       </div>
       <Modal aberto={conectando} onClose={() => { setConectando(false); recarregar() }} titulo="Avisos no Telegram"
-        descricao="Chamados, respostas e alertas chegam direto no seu Telegram.">
+        descricao="Tickets, respostas e alertas chegam direto no seu Telegram.">
         <ConectarTelegram conectado={eu!.telegram} disponivel={eu!.telegram_disponivel} />
       </Modal>
     </Card>

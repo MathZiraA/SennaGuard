@@ -24,7 +24,7 @@ export default function Conhecimento() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="titulo-pagina">Base de conhecimento</h1>
-          <p className="mt-1 text-tinta-3">Soluções de problemas já resolvidos. Quando alguém abre um chamado parecido, elas aparecem como sugestão.</p>
+          <p className="mt-1 text-tinta-3">Soluções de problemas já resolvidos. Quando alguém abre um ticket parecido, elas aparecem como sugestão.</p>
         </div>
         {pode('editar_conhecimento') && <Botao variante="primario" onClick={() => setEditando({ status: 'rascunho', categoria: 'outro' })}><Plus weight="bold" />Novo artigo</Botao>}
       </div>
@@ -38,13 +38,13 @@ export default function Conhecimento() {
       </form>
 
       {pode('editar_conhecimento') && rascunhos.length > 0 && (
-        <Card titulo="Para revisar" extra={<span className="text-[11px] text-tinta-3">rascunhos criados a partir de chamados resolvidos</span>}>
+        <Card titulo="Para revisar" extra={<span className="text-[11px] text-tinta-3">rascunhos criados a partir de tickets resolvidos</span>}>
           <ul className="flex flex-col">
             {rascunhos.map(a => (
               <li key={a.id} className="flex items-center gap-3 border-t border-fio py-2.5 first:border-0">
                 <Sparkle size={15} weight="fill" className="text-fibra" />
                 <div className="min-w-0 flex-1"><div className="truncate font-medium">{a.titulo}</div>
-                  <div className="text-[11px] text-tinta-3">{a.origem_chamado ? `do chamado SN-${String(a.origem_chamado).padStart(3, '0')} · ` : ''}por {a.autor} · há {desde(a.atualizado_em)}</div></div>
+                  <div className="text-[11px] text-tinta-3">{a.origem_chamado ? `do ticket SN-${String(a.origem_chamado).padStart(3, '0')} · ` : ''}por {a.autor} · há {desde(a.atualizado_em)}</div></div>
                 <Botao onClick={() => setEditando(a)}><PencilSimple />Revisar e publicar</Botao>
               </li>
             ))}

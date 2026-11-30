@@ -31,10 +31,10 @@ export default function Chamados() {
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="titulo-pagina">Chamados</h1>
+          <h1 className="titulo-pagina">Tickets</h1>
           <p className="mt-1 text-tinta-3">{cliente
-            ? 'Abra um chamado quando algo não estiver funcionando na Filial e acompanhe o atendimento aqui.'
-            : 'Chamados abertos pelas pessoas (SN-xxx) e os automáticos de quedas acima de 1 h (NOC-xxx).'}</p>
+            ? 'Abra um ticket quando algo não estiver funcionando na Filial e acompanhe o atendimento aqui.'
+            : 'Tickets abertos pelas pessoas (SN-xxx) e os automáticos de quedas acima de 1 h (NOC-xxx).'}</p>
         </div>
         {pode('abrir_chamado') && <Botao variante="primario" onClick={() => setParams({ sg: 'novo' })}><Plus />Abrir chamado</Botao>}
       </div>
@@ -54,7 +54,7 @@ export default function Chamados() {
       </div>
 
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-[13px] font-semibold text-tinta-2">{cliente ? 'Seus chamados' : 'Abertos pelas pessoas'}</h2>
+        <h2 className="text-[13px] font-semibold text-tinta-2">{cliente ? 'Seus tickets' : 'Abertos pelas pessoas'}</h2>
         {manuais.length > 0 && (
           <div className="relative">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-tinta-4" strokeWidth={2} />
@@ -63,8 +63,8 @@ export default function Chamados() {
           </div>
         )}
       </div>
-      {manuais.length === 0 ? <Vazio>Nenhum chamado aberto até agora.</Vazio>
-        : manuaisFiltrados.length === 0 ? <Vazio>Nenhum chamado combina com “{busca}”.</Vazio> : (
+      {manuais.length === 0 ? <Vazio>Nenhum ticket aberto até agora.</Vazio>
+        : manuaisFiltrados.length === 0 ? <Vazio>Nenhum ticket combina com “{busca}”.</Vazio> : (
         <Card className="sem-lift !p-0 md:overflow-x-auto">
           <ul>
             {manuaisFiltrados.map(c => <LinhaManual key={c.id} c={c} onAbrir={() => setParams({ sg: String(c.id) })} />)}
@@ -74,14 +74,14 @@ export default function Chamados() {
 
       <h2 className="mt-2 text-[13px] font-semibold text-tinta-2">Automáticos: quedas acima de 1 h</h2>
       <Modal lado={sel !== 'novo'} aberto={!!sel} onClose={() => setParams({})}
-        titulo={sel === 'novo' ? 'Abrir chamado' : manuais.find(c => String(c.id) === sel)?.titulo ?? 'Chamado'}
+        titulo={sel === 'novo' ? 'Abrir ticket' : manuais.find(c => String(c.id) === sel)?.titulo ?? 'Ticket'}
         descricao={sel === 'novo' ? 'A equipe do NOC recebe na hora.' : manuais.find(c => String(c.id) === sel)?.numero ?? ''}>
         {sel === 'novo'
           ? <NovoChamado onCancelar={() => setParams({})} onCriado={c => { recarregar(); setParams({ sg: String(c.id) }) }} />
           : sel && <DetalheChamado id={Number(sel)} onMudou={recarregar} />}
       </Modal>
 
-      {chamados.length === 0 ? <Vazio>Nenhum chamado. Quedas curtas (menos de 1 h) não geram chamado.</Vazio> : (
+      {chamados.length === 0 ? <Vazio>Nenhum ticket automático. Quedas curtas (menos de 1 h) não geram ticket.</Vazio> : (
         <Card className="sem-lift !p-0 md:overflow-x-auto">
           <ul>
             {chamados.map(c => {

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { ArrowsLeftRight, CaretLeft, CheckCircle, EyeSlash, PaperPlaneRight, UserCirclePlus, WhatsappLogo } from '@phosphor-icons/react'
+import { ArrowsLeftRight, CaretLeft, CheckCircle, EyeSlash, IdentificationCard, Lightning, PaperPlaneRight, Ticket, UserCirclePlus, WhatsappLogo } from '@phosphor-icons/react'
 import { Loader2 } from 'lucide-react'
 import { api, useApi, type WaConversa, type WaConversaDetalhe, type WaEstado } from '../lib/api'
 import { dataHora, desde } from '../lib/fmt'
@@ -19,9 +19,25 @@ const FILTROS: { v: string; r: string }[] = [
   { v: 'concluida', r: 'Concluídas' }, { v: 'todas', r: 'Todas' },
 ]
 
-function nomeExibido(c: { nome: string | null; estado: WaEstado }) {
-  return c.nome || (c.estado === 'triagem' ? 'Novo contato (triagem)' : 'Contato sem nome')
+const FILLERS = ['oi', 'ola', 'olá', 'opa', 'eai', 'bom dia', 'boa tarde', 'boa noite', 'socorro', 'ajuda', 'teste', 'tá bem', 'ta bem', 'tudo bem', 'sim', 'nao', 'não', 'ok']
+// Um nome "de verdade": tem letras, não é saudação/filler nem termina em pontuação. Senão mostramos "Contato (sem nome)".
+function nomeValido(n: string | null | undefined) {
+  const t = (n ?? '').trim()
+  if (t.length < 3 || '?!.,'.includes(t.slice(-1)) || FILLERS.includes(t.toLowerCase())) return false
+  return /[a-zA-ZÀ-ÿ]{2,}/.test(t)
 }
+function nomeExibido(c: { nome: string | null; estado: WaEstado }) {
+  if (nomeValido(c.nome)) return c.nome as string
+  return c.estado === 'triagem' ? 'Novo contato (triagem)' : 'Contato (sem nome)'
+}
+
+const PRESETS: { rotulo: string; texto: string }[] = [
+  { rotulo: 'Saudação', texto: 'Olá! Aqui é o atendimento do SennaGuard NOC. Como posso ajudar?' },
+  { rotulo: 'Pedir detalhes', texto: 'Pode me descrever melhor o que está acontecendo e desde quando começou?' },
+  { rotulo: 'Estou verificando', texto: 'Já estou verificando isso por aqui. Um momento, por favor. 🔎' },
+  { rotulo: 'Número do ticket', texto: 'Registrei seu atendimento no nosso sistema. O número do seu ticket é {ticket} — pode acompanhar por ele. 📋' },
+  { rotulo: 'Encerrar', texto: 'Posso ajudar em mais alguma coisa? Se estiver tudo certo, vou concluir este atendimento por aqui. Obrigado! 🙂' },
+]
 
 export default function Whatsapp() {
   const { dados: conversas, erro, recarregar } = useApi<WaConversa[]>('/api/whatsapp/conversas', 20000, ['whatsapp'])
@@ -54,7 +70,7 @@ export default function Whatsapp() {
       )}
       {estado && estado.recebimento !== false && estado.envio === false && (
         <div className="rounded-xl border border-fibra/25 bg-fibra/[0.07] px-4 py-3 text-[12.5px] text-tinta-2">
-          <span className="font-medium text-tinta">Recebimento ativo.</span> As mensagens dos clientes chegam aqui normalmente. As respostas ao cliente pelo WhatsApp estão desativadas (dependem do <code className="num">WHATSAPP_TOKEN</code> e da verificação da conta na Meta) — registre o atendimento pelos chamados.
+          <span className="font-medium text-tinta">Recebimento ativo.</span> As mensagens dos clientes chegam aqui normalmente. As respostas ao cliente pelo WhatsApp estão desativadas (dependem do <code className="num">WHATSAPP_TOKEN</code> e da verificação da conta na Meta) — registre o atendimento pelos tickets.
         </div>
       )}
 
@@ -126,6 +142,10 @@ function Conversa({ id, onVoltar, onMudou }: { id: number; onVoltar: () => void;
   const [ocupado, setOcupado] = useState(false)
   const [erro, setErro] = useState('')
   const [transferir, setTransferir] = useState(false)
+  const [editar, setEditar] = useState(false)
+  const [novoTicket, setNovoTicket] = useState(false)
+  const [menuPreset, setMenuPreset] = useState(false)
+  const caixa = useRef<HTMLTextAreaElement>(null)
   const fim = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -147,6 +167,11 @@ function Conversa({ id, onVoltar, onMudou }: { id: number; onVoltar: () => void;
     if (ocupado || !texto.trim()) return
     if (await agir(`/api/whatsapp/conversas/${id}/responder`, { texto })) setTexto('')
   }
+  const usarPreset = (p: { texto: string }) => {
+    setTexto(p.texto.replace('{ticket}', c?.ultimo_ticket || '____'))
+    setMenuPreset(false)
+    setTimeout(() => caixa.current?.focus(), 0)
+  }
   if (!c) return <div className="grid h-40 place-items-center text-tinta-3"><Loader2 className="size-5 animate-spin" /></div>
   const e = ESTADO[c.estado]
   const semDono = !c.responsavel
@@ -161,6 +186,10 @@ function Conversa({ id, onVoltar, onMudou }: { id: number; onVoltar: () => void;
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
               <span className="truncate font-semibold">{nomeExibido(c)}</span>
               <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium" style={{ color: e.cor }}><Led cor={e.cor} pulsa={c.estado === 'fila'} />{e.rotulo}</span>
+              <button onClick={() => setEditar(true)} title="Identificar ou editar o contato"
+                className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-tinta-3 transition-colors hover:bg-realce hover:text-tinta">
+                <IdentificationCard size={14} />{nomeValido(c.nome) ? 'editar' : 'identificar'}
+              </button>
             </div>
             <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] text-tinta-3">
               {c.unidade && <span className="truncate">{c.unidade}</span>}
@@ -171,6 +200,7 @@ function Conversa({ id, onVoltar, onMudou }: { id: number; onVoltar: () => void;
         </div>
         <div className="flex shrink-0 flex-wrap gap-1.5">
           {semDono && c.estado !== 'concluida' && <Botao variante="primario" disabled={ocupado} onClick={() => agir(`/api/whatsapp/conversas/${id}/assumir`)}><UserCirclePlus />Assumir</Botao>}
+          <Botao disabled={ocupado} onClick={() => setNovoTicket(true)} title="Abrir um ticket para este cliente"><Ticket />Abrir ticket</Botao>
           {c.estado !== 'concluida' && <Botao disabled={ocupado} onClick={() => setTransferir(true)}><ArrowsLeftRight />Transferir</Botao>}
           {c.estado !== 'concluida' && <Botao disabled={ocupado} onClick={() => agir(`/api/whatsapp/conversas/${id}/concluir`)}><CheckCircle />Concluir</Botao>}
         </div>
@@ -199,14 +229,34 @@ function Conversa({ id, onVoltar, onMudou }: { id: number; onVoltar: () => void;
           : !c.janela_aberta
             ? <p className="py-1 text-center text-[12px] text-tinta-3">A janela de 24h fechou. Só é possível responder depois que o cliente enviar uma nova mensagem.</p>
             : (
-              <form onSubmit={responder} className="flex flex-col gap-2">
-                <textarea rows={2} value={texto} onChange={ev => setTexto(ev.target.value)} maxLength={4000}
-                  onKeyDown={ev => { if (ev.key === 'Enter' && !ev.shiftKey && !ev.nativeEvent.isComposing) { ev.preventDefault(); responder(ev) } }}
-                  placeholder="Responder ao cliente pelo WhatsApp…"
+              <form onSubmit={responder} className="relative flex flex-col gap-2">
+                {menuPreset && (
+                  <div className="absolute bottom-full left-0 z-10 mb-2 w-full max-w-md overflow-hidden rounded-xl border border-fio-forte bg-painel shadow-lg">
+                    <div className="flex items-center justify-between border-b border-fio px-3 py-1.5 text-[11px] text-tinta-3"><span>Mensagens prontas</span><span className="text-tinta-4">Esc fecha</span></div>
+                    <ul className="max-h-60 overflow-y-auto">
+                      {PRESETS.map(p => (
+                        <li key={p.rotulo} className="border-b border-fio last:border-0">
+                          <button type="button" onClick={() => usarPreset(p)} className="linha-hover flex w-full flex-col gap-0.5 px-3 py-2 text-left">
+                            <span className="text-[12.5px] font-medium">{p.rotulo}</span>
+                            <span className="truncate text-[11.5px] text-tinta-3">{p.texto.replace('{ticket}', c.ultimo_ticket || '#…')}</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                <textarea ref={caixa} rows={2} value={texto} maxLength={4000}
+                  onChange={ev => { const v = ev.target.value; setTexto(v); setMenuPreset(v === '/') }}
+                  onKeyDown={ev => {
+                    if (ev.key === 'Escape') { setMenuPreset(false); return }
+                    if (ev.key === 'Enter' && !ev.shiftKey && !ev.nativeEvent.isComposing) { ev.preventDefault(); if (!menuPreset) responder(ev) }
+                  }}
+                  placeholder="Responder ao cliente pelo WhatsApp…  (digite / para mensagens prontas)"
                   className="w-full resize-none rounded-lg border border-fio bg-fenda px-3 py-2 text-tinta placeholder:text-tinta-4 focus:border-fibra/60 focus:outline-none" />
                 {erro && <p className="text-[12px] text-desastre">{erro}</p>}
-                <div className="flex items-center justify-between">
-                  <span className="hidden text-[11px] text-tinta-4 sm:inline">Enter envia · Shift+Enter pula linha</span>
+                <div className="flex items-center justify-between gap-2">
+                  <button type="button" onClick={() => setMenuPreset(v => !v)}
+                    className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] text-tinta-3 transition-colors hover:bg-realce hover:text-tinta"><Lightning size={13} />Mensagens prontas</button>
                   <Botao type="submit" variante="primario" className="ml-auto" disabled={ocupado || !texto.trim()}><PaperPlaneRight />Enviar</Botao>
                 </div>
               </form>
@@ -215,6 +265,15 @@ function Conversa({ id, onVoltar, onMudou }: { id: number; onVoltar: () => void;
 
       <Modal aberto={transferir} onClose={() => setTransferir(false)} titulo="Transferir conversa" descricao="Escolha quem assume este atendimento.">
         <Transferir atual={c.responsavel} meuId={eu?.id} onEscolher={async alvo => { setTransferir(false); await agir(`/api/whatsapp/conversas/${id}/transferir`, { para: alvo }) }} />
+      </Modal>
+
+      <Modal aberto={editar} onClose={() => setEditar(false)} titulo="Identificar contato" descricao="O número do cliente fica oculto — aqui você dá um nome (e unidade) à conversa.">
+        <ContatoForm nome={nomeValido(c.nome) ? (c.nome ?? '') : ''} unidade={c.unidade ?? ''}
+          onSalvar={async (nome, unidade) => { setEditar(false); await agir(`/api/whatsapp/conversas/${id}/contato`, { nome, unidade }) }} />
+      </Modal>
+
+      <Modal aberto={novoTicket} onClose={() => setNovoTicket(false)} titulo="Abrir ticket para o cliente" descricao="Abre um ticket no lugar do cliente (quando ele pediu pelo WhatsApp e esqueceu). O número fica na conversa e na mensagem pronta.">
+        <TicketForm onCriar={async dados => { setNovoTicket(false); await agir(`/api/whatsapp/conversas/${id}/ticket`, dados) }} />
       </Modal>
     </Card>
   )
@@ -237,5 +296,53 @@ function Transferir({ atual, meuId, onEscolher }: { atual: number | null; meuId?
         </li>
       ))}
     </ul>
+  )
+}
+
+const CAMPO = 'w-full rounded-lg border border-fio bg-fenda px-3 py-2 text-tinta placeholder:text-tinta-4 focus:border-fibra/60 focus:outline-none'
+
+function ContatoForm({ nome, unidade, onSalvar }: { nome: string; unidade: string; onSalvar: (nome: string, unidade: string) => void }) {
+  const [n, setN] = useState(nome)
+  const [u, setU] = useState(unidade)
+  return (
+    <form onSubmit={e => { e.preventDefault(); if (n.trim().length >= 2) onSalvar(n.trim(), u.trim()) }} className="flex flex-col gap-3">
+      <label className="flex flex-col gap-1 text-[12.5px] text-tinta-2">Nome do contato
+        <input value={n} onChange={e => setN(e.target.value)} maxLength={60} autoFocus placeholder="Ex.: Ana Souza" className={CAMPO} />
+      </label>
+      <label className="flex flex-col gap-1 text-[12.5px] text-tinta-2">Unidade / setor <span className="text-tinta-4">(opcional)</span>
+        <input value={u} onChange={e => setU(e.target.value)} maxLength={60} placeholder="Ex.: Financeiro — Filial" className={CAMPO} />
+      </label>
+      <Botao type="submit" variante="primario" className="self-end" disabled={n.trim().length < 2}><CheckCircle />Salvar</Botao>
+    </form>
+  )
+}
+
+const CATS: [string, string][] = [['sem_acesso', 'Sem acesso'], ['lentidao', 'Lentidão'], ['instavel', 'Instável / caindo'], ['outro', 'Outro']]
+const IMPS: [string, string][] = [['um_pc', 'Um computador'], ['setor', 'Um setor'], ['filial', 'A Filial inteira']]
+
+function TicketForm({ onCriar }: { onCriar: (d: { titulo: string; descricao: string; categoria: string; impacto: string }) => void }) {
+  const [titulo, setTitulo] = useState('')
+  const [descricao, setDescricao] = useState('')
+  const [categoria, setCategoria] = useState('outro')
+  const [impacto, setImpacto] = useState('um_pc')
+  const ok = titulo.trim().length >= 4 && descricao.trim().length >= 6
+  return (
+    <form onSubmit={e => { e.preventDefault(); if (ok) onCriar({ titulo: titulo.trim(), descricao: descricao.trim(), categoria, impacto }) }} className="flex flex-col gap-3">
+      <label className="flex flex-col gap-1 text-[12.5px] text-tinta-2">Título
+        <input value={titulo} onChange={e => setTitulo(e.target.value)} maxLength={120} autoFocus placeholder="Ex.: Internet lenta no setor financeiro" className={CAMPO} />
+      </label>
+      <label className="flex flex-col gap-1 text-[12.5px] text-tinta-2">O que está acontecendo
+        <textarea value={descricao} onChange={e => setDescricao(e.target.value)} rows={3} maxLength={4000} placeholder="Descreva o problema que o cliente relatou…" className={`${CAMPO} resize-none`} />
+      </label>
+      <div className="grid grid-cols-2 gap-3">
+        <label className="flex flex-col gap-1 text-[12.5px] text-tinta-2">Tipo
+          <select value={categoria} onChange={e => setCategoria(e.target.value)} className={CAMPO}>{CATS.map(([v, r]) => <option key={v} value={v}>{r}</option>)}</select>
+        </label>
+        <label className="flex flex-col gap-1 text-[12.5px] text-tinta-2">Afeta
+          <select value={impacto} onChange={e => setImpacto(e.target.value)} className={CAMPO}>{IMPS.map(([v, r]) => <option key={v} value={v}>{r}</option>)}</select>
+        </label>
+      </div>
+      <Botao type="submit" variante="primario" className="self-end" disabled={!ok}><Ticket />Abrir ticket</Botao>
+    </form>
   )
 }

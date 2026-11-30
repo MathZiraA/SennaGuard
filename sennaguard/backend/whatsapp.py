@@ -16,13 +16,16 @@ import hmac
 import json
 import logging
 import os
+import re
 import threading
 import time
 import urllib.request
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
+import atendimento
 import auth
 import tempo_real
 from banco import coluna, db
@@ -54,6 +57,7 @@ def criar_tabelas(con):
     con.execute("""create table if not exists wa_mensagens (
         seq integer primary key, conversa_id integer not null, direcao text not null,
         autor_id integer, autor_nome text, texto text, wamid text, status text, em integer not null)""")
+    coluna(con, "wa_conversas", "ultimo_ticket", "text")  # último ticket que a equipe abriu p/ este contato (SN-xxx)
 
 
 def _publica(row, nao_lidas=0):
@@ -126,16 +130,31 @@ def _em_horario():
     return t.tm_wday < 5 and 8 <= t.tm_hour < 18
 
 
+# fillers que o cliente manda sem ser um nome de verdade (então a conversa fica "sem nome" até a equipe identificar)
+_FILLERS = {"oi", "ola", "olá", "opa", "eai", "e ai", "e aí", "bom dia", "boa tarde", "boa noite",
+            "socorro", "ajuda", "teste", "tá bem", "ta bem", "tudo bem", "sim", "nao", "não", "ok"}
+
+
+def nome_valido(txt: str | None) -> bool:
+    """Heurística leve: um nome de verdade tem letras, não é saudação/filler nem termina em pontuação."""
+    t = (txt or "").strip()
+    if len(t) < 3 or t[-1] in "?!.," or t.lower() in _FILLERS:
+        return False
+    return bool(re.search(r"[A-Za-zÀ-ÿ]{2,}", t))
+
+
 def _triagem(con, conversa, texto):
     """Avança o roteiro da triagem conforme o passo atual. Devolve (resposta_ao_cliente | None)."""
     cid, passo = conversa["id"], conversa["triagem_passo"]
     if passo == 0:  # primeira mensagem do cliente: cumprimenta e pede o nome
         con.execute("update wa_conversas set triagem_passo=1 where id=?", (cid,))
         return SAUDACAO
-    if passo == 1:  # a mensagem é o nome
-        nome = (texto or "").strip()[:80] or "cliente"
+    if passo == 1:  # a mensagem é o nome — só grava se parecer nome; senão a equipe identifica depois
+        bruto = (texto or "").strip()[:80]
+        nome = bruto if nome_valido(bruto) else None
         con.execute("update wa_conversas set nome=?, triagem_passo=2 where id=?", (nome, cid))
-        return PERGUNTA_UNIDADE.format(nome=nome)
+        return f"Obrigado, {nome}! E qual é a sua *unidade ou setor*?" if nome else \
+            "Obrigado! E qual é a sua *unidade ou setor*?"
     if passo == 2:  # a mensagem é a unidade: fecha a triagem e joga pra fila
         unidade = (texto or "").strip()[:80] or "não informada"
         nome = conversa["nome"] or "cliente"
@@ -334,4 +353,52 @@ def concluir(cid: int, u=auth.exigir("whatsapp")):
         con.execute("update wa_conversas set estado='concluida', concluida_em=? where id=?", (int(time.time()), cid))
         _gravar(con, cid, "sistema", f"{u['nome']} concluiu o atendimento.")
     tempo_real.avisar("whatsapp")
+    return ver_conversa(cid, u)
+
+
+class Contato(BaseModel):
+    nome: str = Field(min_length=2, max_length=60)
+    unidade: str | None = Field(default=None, max_length=60)
+
+
+@router.post("/api/whatsapp/conversas/{cid}/contato")
+def definir_contato(cid: int, dados: Contato, u=auth.exigir("whatsapp")):
+    """A equipe identifica (ou corrige) o nome do contato direto pelo painel — útil quando a triagem não pegou."""
+    nome = dados.nome.strip()
+    unidade = (dados.unidade or "").strip()
+    with db() as con:
+        if not con.execute("select 1 from wa_conversas where id=?", (cid,)).fetchone():
+            raise HTTPException(404, "Conversa não encontrada.")
+        if unidade:
+            con.execute("update wa_conversas set nome=?, unidade=? where id=?", (nome, unidade, cid))
+        else:
+            con.execute("update wa_conversas set nome=? where id=?", (nome, cid))
+        _gravar(con, cid, "sistema", f"{u['nome']} identificou o contato como {nome}.")
+    tempo_real.avisar("whatsapp")
+    return ver_conversa(cid, u)
+
+
+class NovoTicket(BaseModel):
+    titulo: str = Field(min_length=4, max_length=120)
+    descricao: str = Field(min_length=6, max_length=4000)
+    categoria: Literal[atendimento.CATEGORIAS]
+    impacto: Literal[atendimento.IMPACTOS]
+
+
+@router.post("/api/whatsapp/conversas/{cid}/ticket")
+def abrir_ticket(cid: int, dados: NovoTicket, u=auth.exigir("whatsapp")):
+    """Equipe abre um ticket PELO cliente (quando ele pediu no WhatsApp e não registrou). Guarda o número na conversa."""
+    with db() as con:
+        if not con.execute("select 1 from wa_conversas where id=?", (cid,)).fetchone():
+            raise HTTPException(404, "Conversa não encontrada.")
+        agora = int(time.time())
+        tid = con.execute("""insert into chamados_manuais (titulo,descricao,categoria,impacto,contexto,aberto_por,criado_em,atualizado_em)
+                             values (?,?,?,?,?,?,?,?)""",
+                          (dados.titulo, dados.descricao, dados.categoria, dados.impacto, None, u["id"], agora, agora)).lastrowid
+        atendimento.registrar(con, tid, "abertura", u, f"{dados.titulo}\n\n{dados.descricao}")
+        numero = atendimento.numero_de(tid)
+        con.execute("update wa_conversas set ultimo_ticket=? where id=?", (numero, cid))
+        _gravar(con, cid, "sistema", f"{u['nome']} abriu o ticket {numero} para o cliente.")
+    tempo_real.avisar("whatsapp")
+    tempo_real.avisar("chamados")
     return ver_conversa(cid, u)

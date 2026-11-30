@@ -184,7 +184,7 @@ function Detalhe({ a, onMudou }: { a: Alerta; onMudou: () => void }) {
       {a.chamado && (
         <Link to="/chamados" className="flex items-center gap-3 rounded-xl border border-fibra/25 bg-fibra/8 px-4 py-3 transition-colors hover:bg-fibra/12">
           <BookLock className="size-4 text-fibra" />
-          <div><div className="font-semibold">Chamado {a.chamado}</div><div className="text-[12px] text-tinta-3">Passou de 1 h fora: registrado no livro com hash SHA-256</div></div>
+          <div><div className="font-semibold">Ticket {a.chamado}</div><div className="text-[12px] text-tinta-3">Passou de 1 h fora: registrado no livro com hash SHA-256</div></div>
         </Link>
       )}
 

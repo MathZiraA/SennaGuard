@@ -6,8 +6,8 @@ import { useSessao } from '../lib/sessao'
 
 type Msg = { papel: 'usuario' | 'ia'; texto: string; erro?: boolean }
 
-const SUGESTOES_EQUIPE = ['Quanto tempo ficamos no rádio esta semana?', 'Quais alertas estão ativos agora?', 'Algum chamado perto de estourar o SLA?']
-const SUGESTOES_CLIENTE = ['A internet da Filial está normal agora?', 'Tem alguma manutenção programada?', 'Como está o meu chamado?']
+const SUGESTOES_EQUIPE = ['Quanto tempo ficamos no rádio esta semana?', 'Quais alertas estão ativos agora?', 'Algum ticket perto de estourar o SLA?']
+const SUGESTOES_CLIENTE = ['A internet da Filial está normal agora?', 'Tem alguma manutenção programada?', 'Como está o meu ticket?']
 
 /** A IA responde em Markdown simples: mostra **negrito** e "* item" como texto formatado, sem os asteriscos. */
 function TextoIa({ texto }: { texto: string }) {
@@ -17,7 +17,7 @@ function TextoIa({ texto }: { texto: string }) {
 }
 
 // Etapas mostradas enquanto a IA trabalha (a resposta leva cerca de 30 s): o texto avança com o tempo
-const ETAPAS = [[0, 'Consultando o Zabbix e o SennaGuard…'], [6, 'Cruzando alertas, enlaces e chamados…'], [16, 'Escrevendo a resposta…']] as const
+const ETAPAS = [[0, 'Consultando o Zabbix e o SennaGuard…'], [6, 'Cruzando alertas, enlaces e tickets…'], [16, 'Escrevendo a resposta…']] as const
 
 /** Linha de status com uma faixa de luz passando pelo texto; troca de etapa com o tempo. */
 function Pensando() {
@@ -79,7 +79,7 @@ export default function Chat() {
           <div className="flex-1 space-y-3 overflow-y-auto px-5 py-4">
             {!msgs.length && (
               <div className="flex flex-col gap-2">
-                <p className="text-tinta-2">Pergunte em português sobre a rede, os alertas, os chamados ou as manutenções.</p>
+                <p className="text-tinta-2">Pergunte em português sobre a rede, os alertas, os tickets ou as manutenções.</p>
                 {sugestoes.map(s => (
                   <button key={s} onClick={() => enviar(s)} disabled={!estado?.provedor}
                     className="rounded-lg border border-fio px-3 py-2 text-left text-[12.5px] text-tinta-2 transition-colors hover:border-fibra/50 hover:text-tinta disabled:opacity-40">{s}</button>

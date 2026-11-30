@@ -9,7 +9,7 @@ type Passo = { alvo?: string; titulo: string; texto: string }
 
 const EQUIPE: Passo[] = [
   { titulo: 'Bem-vindo ao SennaGuard', texto: 'Este é o painel do NOC: o enlace Matriz ⇄ Filial pela fibra e pelo rádio, com os dados do Zabbix em tempo real. Leva menos de um minuto.' },
-  { alvo: 'nav', titulo: 'Áreas do NOC', texto: 'Alertas, chamados, equipamentos, manutenções, testes de failover, backups e a base de conhecimento. O ponto colorido avisa quando tem algo pendente.' },
+  { alvo: 'nav', titulo: 'Áreas do NOC', texto: 'Alertas, tickets, equipamentos, manutenções, testes de failover, backups e a base de conhecimento. O ponto colorido avisa quando tem algo pendente.' },
   { alvo: 'latencia', titulo: 'Latência do enlace', texto: 'Alterne entre fibra e rádio. Arraste o mouse sobre o gráfico para dar zoom num trecho; as faixas rosa são os períodos sem resposta.' },
   { alvo: 'periodo', titulo: 'Período', texto: 'De 1 hora a 30 dias, ou um intervalo personalizado. Vale para todos os gráficos da tela.' },
   { alvo: 'editar-painel', titulo: 'Monte a sua Visão', texto: 'Arraste os cartões para mudar a ordem e esconda o que não usa. Fica salvo na sua conta, em qualquer computador.' },
@@ -21,8 +21,8 @@ const EQUIPE: Passo[] = [
 const CLIENTE: Passo[] = [
   { titulo: 'Bem-vindo ao SennaGuard', texto: 'Aqui você acompanha a rede da Filial e fala com o NOC da Matriz. Leva menos de um minuto.' },
   { alvo: 'latencia', titulo: 'Como está a rede', texto: 'A latência mostra a qualidade da ligação com a Matriz. Faixas rosa são os momentos em que ela caiu.' },
-  { alvo: 'chamados', titulo: 'Seus chamados', texto: 'Algo não funciona? Abra um chamado: o NOC recebe na hora e você acompanha cada resposta por aqui.' },
-  { alvo: 'chat', titulo: 'Pergunte ao NOC', texto: 'Tire dúvidas rápidas com a IA do NOC antes de abrir um chamado.' },
+  { alvo: 'chamados', titulo: 'Seus tickets', texto: 'Algo não funciona? Abra um ticket: o NOC recebe na hora e você acompanha cada resposta por aqui.' },
+  { alvo: 'chat', titulo: 'Pergunte ao NOC', texto: 'Tire dúvidas rápidas com a IA do NOC antes de abrir um ticket.' },
   { alvo: 'perfil', titulo: 'Seu perfil', texto: 'Foto, e-mail, senha e os avisos no Telegram. O tour pode ser refeito por aqui.' },
 ]
 

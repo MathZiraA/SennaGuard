@@ -130,7 +130,7 @@ export type WaEstado = 'triagem' | 'fila' | 'atendimento' | 'concluida'
 export type WaConversa = {
   id: number; nome: string | null; unidade: string | null; estado: WaEstado
   responsavel: number | null; criado_em: number; atualizado_em: number; ultima_cliente_em: number | null; concluida_em: number | null
-  nao_lidas: number; ultima: { texto: string; direcao: string; em: number } | null
+  ultimo_ticket: string | null; nao_lidas: number; ultima: { texto: string; direcao: string; em: number } | null
 }
 export type WaMensagem = { seq: number; direcao: 'entrada' | 'saida' | 'sistema'; autor_id: number | null; autor_nome: string | null; texto: string; status: string | null; em: number }
 export type WaConversaDetalhe = WaConversa & { janela_aberta: boolean; responsavel_nome: string | null; mensagens: WaMensagem[] }

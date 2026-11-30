@@ -22,7 +22,7 @@ import { notificar } from '../lib/avisoNavegador'
 const NAV = [
   { para: '/', rotulo: 'Visão do enlace', curto: 'Visão', icone: ChartLineUp, permissao: 'visao' },
   { para: '/alertas', rotulo: 'Alertas e incidentes', curto: 'Alertas', icone: Siren, permissao: 'alertas' },
-  { para: '/chamados', rotulo: 'Chamados', curto: 'Chamados', icone: Ticket, permissao: 'chamados' },
+  { para: '/chamados', rotulo: 'Tickets', curto: 'Tickets', icone: Ticket, permissao: 'chamados' },
   { para: '/whatsapp', rotulo: 'WhatsApp', curto: 'WhatsApp', icone: WhatsappLogo, permissao: 'whatsapp' },
   { para: '/equipamentos', rotulo: 'Equipamentos', curto: 'Equip.', icone: HardDrives, permissao: 'equipamentos' },
   { para: '/manutencao', rotulo: 'Manutenção', curto: 'Manutenção', icone: Wrench, permissao: 'equipamentos' },
@@ -231,7 +231,7 @@ export default function Shell() {
               <Bell size={20} weight="fill" />
               {ativos > 0 && <span className="ponto-pop absolute right-2 top-1.5 size-2 rounded-full border-2 border-rack bg-desastre" />}
             </NavLink>}
-            <NavLink to="/chamados" aria-label="Chamados" className="relative grid size-9 place-items-center rounded-lg text-tinta transition-colors hover:bg-realce">
+            <NavLink to="/chamados" aria-label="Tickets" className="relative grid size-9 place-items-center rounded-lg text-tinta transition-colors hover:bg-realce">
               <Ticket size={20} weight="fill" />
               {semDono > 0 && <span className="ponto-pop absolute right-1.5 top-1.5 size-2 rounded-full border-2 border-rack bg-media" />}
             </NavLink>
@@ -308,7 +308,7 @@ export default function Shell() {
       {pode('chat') && <Chat />}
       <Tour aberto={tour} onFim={() => setTour(false)} />
       <Modal aberto={ligandoTelegram} onClose={() => setLigandoTelegram(false)} titulo="Avisos no Telegram"
-        descricao="Chamados novos, respostas e alertas chegam direto no seu Telegram. Escolha quais em Meu perfil.">
+        descricao="Tickets, respostas e alertas chegam direto no seu Telegram. Escolha quais em Meu perfil.">
         <ConectarTelegram conectado={!!eu?.telegram} disponivel={!!eu?.telegram_disponivel} />
       </Modal>
 
@@ -319,7 +319,7 @@ export default function Shell() {
             ['Ctrl / ⌘ + K', 'Abrir a busca de telas e ações'],
             ['G  depois  V', 'Ir para a Visão do enlace'],
             ['G  depois  A', 'Ir para Alertas'],
-            ['G  depois  C', 'Ir para Chamados'],
+            ['G  depois  C', 'Ir para Tickets'],
             ['G  depois  E', 'Ir para Equipamentos'],
             ['?', 'Abrir esta lista de atalhos'],
           ] as const).map(([k, d]) => (

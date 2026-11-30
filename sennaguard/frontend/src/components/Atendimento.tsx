@@ -16,7 +16,7 @@ const STATUS: Record<string, { rotulo: string; cor: string }> = {
   resolvido: { rotulo: 'Resolvido', cor: 'var(--color-led)' },
 }
 const ACOES: Record<string, string> = {
-  abertura: 'abriu o chamado', comentario: 'comentou', nota: 'escreveu uma nota interna', em_atendimento: 'assumiu o atendimento',
+  abertura: 'abriu o ticket', comentario: 'comentou', nota: 'escreveu uma nota interna', em_atendimento: 'assumiu o atendimento',
   resolvido: 'marcou como resolvido', aberto: 'voltou para aberto', reaberto: 'reabriu ao responder',
 }
 
@@ -187,7 +187,7 @@ export function NovoChamado({ onCriado, onCancelar }: { onCriado: (c: ChamadoMan
       <EscolherAnexos an={an} />
       {sugestoes.length > 0 && (
         <div className="rounded-xl border border-fibra/30 bg-fibra/[0.07] px-4 py-3">
-          <div className="mb-1.5 flex items-center gap-1.5 text-[12px] font-semibold text-tinta"><Lightbulb size={15} weight="fill" className="text-fibra" />Isso pode resolver antes de abrir o chamado</div>
+          <div className="mb-1.5 flex items-center gap-1.5 text-[12px] font-semibold text-tinta"><Lightbulb size={15} weight="fill" className="text-fibra" />Isso pode resolver antes de abrir o ticket</div>
           <ul className="flex flex-col gap-1">
             {sugestoes.map(s => (
               <li key={s.id}>
@@ -198,11 +198,11 @@ export function NovoChamado({ onCriado, onCancelar }: { onCriado: (c: ChamadoMan
           </ul>
         </div>
       )}
-      <p className="text-[11px] leading-snug text-tinta-3">O estado da fibra e do rádio neste momento é anexado ao chamado automaticamente.</p>
+      <p className="text-[11px] leading-snug text-tinta-3">O estado da fibra e do rádio neste momento é anexado ao ticket automaticamente.</p>
       {erro && <p className="text-[12px] text-desastre">{erro}</p>}
       <div className="flex justify-end gap-2 border-t border-fio pt-4">
         <Botao type="button" onClick={onCancelar}>Cancelar</Botao>
-        <Botao type="submit" variante="primario" disabled={enviando || an.subindo > 0}><Send />{enviando ? 'Abrindo…' : 'Abrir chamado'}</Botao>
+        <Botao type="submit" variante="primario" disabled={enviando || an.subindo > 0}><Send />{enviando ? 'Abrindo…' : 'Abrir ticket'}</Botao>
       </div>
     </form>
   )
@@ -245,14 +245,15 @@ function ComentarioItem({ r, descricao }: { r: Registro; descricao: string }) {
   const etiqueta = abertura ? 'relato da abertura' : daEquipe ? 'comentário · NOC' : 'Filial'
   return (
     <li className="flex gap-3">
-      <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-full bg-painel-alto text-[12px] font-semibold text-tinta-2">{r.autor_nome.slice(0, 1).toUpperCase()}</span>
-      <div className="min-w-0 flex-1">
+      <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-full bg-painel-alto text-[11px] font-semibold text-tinta-2">{r.autor_nome.slice(0, 1).toUpperCase()}</span>
+      <div className="min-w-0 flex-1 border-l-2 border-fio pl-3">
         <div className="flex flex-wrap items-center gap-x-2 text-[11.5px] text-tinta-3">
           <b className="font-semibold text-tinta-2">{r.autor_nome}</b>
-          <span>{etiqueta} · {dataHora(r.em)}</span>
+          <span className="rounded bg-painel-alto px-1.5 py-0.5 text-[10.5px]">{etiqueta}</span>
+          <span className="num ml-auto text-tinta-4">{dataHora(r.em)}</span>
         </div>
-        <div className={`mt-1 rounded-xl rounded-tl-md px-3.5 py-2.5 leading-relaxed ${abertura ? 'border border-fio bg-fenda' : 'bg-painel-alto'}`}>
-          {texto && <p className="whitespace-pre-wrap text-tinta">{texto}</p>}
+        <div className={`mt-1 leading-relaxed ${abertura ? 'rounded-lg border border-fio bg-fenda px-3.5 py-2.5' : ''}`}>
+          {texto && <p className="whitespace-pre-wrap text-tinta-2">{texto}</p>}
           <Anexos lista={r.anexos} />
         </div>
       </div>
@@ -320,7 +321,7 @@ export function DetalheChamado({ id, onMudou }: { id: number; onMudou: () => voi
       {pode('atender_chamado') ? (
         <section className="rounded-xl border border-led/30 bg-led/[0.05] p-4">
           <div className="mb-1 flex items-center gap-1.5"><Lightbulb size={16} weight="fill" className="text-led" /><h3 className="text-[13px] font-semibold">Como foi resolvido</h3></div>
-          <p className="mb-2.5 text-[11.5px] text-tinta-3">Descreva a solução. Fica registrada no chamado e aparece na busca quando surgir um problema parecido.</p>
+          <p className="mb-2.5 text-[11.5px] text-tinta-3">Descreva a solução. Fica registrada no ticket e aparece na busca quando surgir um problema parecido.</p>
           <textarea rows={4} value={resol} onChange={e => setResol(e.target.value)} maxLength={8000}
             placeholder="Ex.: O serviço do sistema de vendas no caixa 2 estava travado. Reiniciei o serviço e liberei a porta 1433 no firewall. Validei com o setor." className={`${campo} resize-none py-2`} />
           <div className="mt-2 flex items-center justify-end gap-3">
@@ -336,8 +337,8 @@ export function DetalheChamado({ id, onMudou }: { id: number; onMudou: () => voi
       )}
 
       <section>
-        <h3 className="mb-1 text-[13px] font-semibold">Comentários do chamado</h3>
-        <p className="mb-3 text-[11.5px] text-tinta-3">Observações sobre este chamado — cliente e equipe podem comentar. Para falar com a equipe fora do chamado, use o WhatsApp.</p>
+        <h3 className="mb-1 text-[13px] font-semibold">Comentários do ticket</h3>
+        <p className="mb-3 text-[11.5px] text-tinta-3">Observações sobre este ticket — cliente e equipe podem comentar. Para falar com a equipe fora do ticket, use o WhatsApp.</p>
         <ol className="flex flex-col gap-4">
           {c.registros?.map(r => ['abertura', 'comentario', 'nota'].includes(r.acao)
             ? <ComentarioItem key={r.seq} r={r} descricao={c.descricao} />
@@ -347,11 +348,11 @@ export function DetalheChamado({ id, onMudou }: { id: number; onMudou: () => voi
       </section>
 
       <form onSubmit={responder} className="flex flex-col gap-2.5 rounded-xl border border-fio p-3">
-        <label htmlFor="resp" className="sr-only">Comentar no chamado</label>
+        <label htmlFor="resp" className="sr-only">Comentar no ticket</label>
         <textarea id="resp" rows={3} value={texto} onChange={e => setTexto(e.target.value)} onPaste={an.colar} maxLength={4000}
           // Enter envia, Shift+Enter pula linha (isComposing: não envia no meio de um acento sendo digitado)
           onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); responder(e) } }}
-          placeholder="Escreva um comentário sobre o chamado…"
+          placeholder="Escreva um comentário sobre o ticket…"
           className={`${campo} resize-none py-2`} />
         <EscolherAnexos an={an} />
         {erro && <p className="text-[12px] text-desastre">{erro}</p>}

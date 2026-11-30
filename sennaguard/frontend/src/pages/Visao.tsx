@@ -53,7 +53,7 @@ const CARTOES: Record<string, { nome: string; tamanho: 'total' | 'largo' | 'estr
   contexto: { nome: 'Faixa do roteador', tamanho: 'total' },
   latencia: { nome: 'Latência', tamanho: 'largo' },
   alertas: { nome: 'Alertas', tamanho: 'estreito' },
-  chamados: { nome: 'Seus chamados', tamanho: 'estreito' },
+  chamados: { nome: 'Seus tickets', tamanho: 'estreito' },
   trafego: { nome: 'Tráfego na Filial', tamanho: 'largo' },
   caminho: { nome: 'Caminho ativo', tamanho: 'estreito' },
   internet: { nome: 'Internet', tamanho: 'estreito' },
@@ -427,7 +427,7 @@ function CardAlertas({ alertas, baixar }: { alertas: Alerta[] | null; baixar: (n
 
 function CardChamados({ ch }: { ch: ListaChamados | null }) {
   return (
-    <Card className="sem-lift h-full" titulo="Seus chamados" acao={<Link to="/chamados?sg=novo"><Chip><Plus />Abrir</Chip></Link>}>
+    <Card className="sem-lift h-full" titulo="Seus tickets" acao={<Link to="/chamados?sg=novo"><Chip><Plus />Abrir</Chip></Link>}>
       <ul className="flex flex-col gap-2">
         {ch?.manuais.slice(0, 5).map(c => (
           <li key={c.id}>
@@ -439,7 +439,7 @@ function CardChamados({ ch }: { ch: ListaChamados | null }) {
             </Link>
           </li>
         ))}
-        {ch && !ch.manuais.length && <li className="py-8 text-center text-tinta-3">Nenhum chamado aberto.</li>}
+        {ch && !ch.manuais.length && <li className="py-8 text-center text-tinta-3">Nenhum ticket aberto.</li>}
       </ul>
       {ch && (
         <div className="num mt-4 flex items-center gap-4 border-t border-fio pt-3 text-[11.5px] text-tinta-2">

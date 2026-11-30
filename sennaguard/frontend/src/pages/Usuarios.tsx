@@ -8,10 +8,10 @@ import Modal from '../components/Modal'
 import { Botao, Card, Carregando, Chave } from '../components/ui'
 
 const PAPEIS: Record<string, string> = {
-  Administrador: 'Gerencia usuários e TVs, aprova testes de failover e atende chamados',
+  Administrador: 'Gerencia usuários e TVs, aprova testes de failover e atende tickets',
   Analista: 'Investiga incidentes, cuida de backups e manutenções, pede testes de failover',
-  Operador: 'Plantão: acompanha o enlace, reconhece alertas e atende chamados',
-  Cliente: 'Abre chamados e acompanha o enlace da Filial',
+  Operador: 'Plantão: acompanha o enlace, reconhece alertas e atende tickets',
+  Cliente: 'Abre tickets e acompanha o enlace da Filial',
 }
 const corPapel: Record<string, string> = {
   Administrador: 'var(--color-fibra)', Analista: 'var(--color-radio)', Operador: 'var(--color-tinta-2)', Cliente: 'var(--color-media)',
@@ -45,7 +45,7 @@ export default function Usuarios() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="titulo-pagina">Usuários</h1>
-          <p className="mt-1 text-tinta-3">Quem acessa o NOC e quem recebe os avisos de alerta e de chamado no Telegram.</p>
+          <p className="mt-1 text-tinta-3">Quem acessa o NOC e quem recebe os avisos de alerta e de ticket no Telegram.</p>
         </div>
         <Botao variante="primario" onClick={() => abrir()}><Plus />Novo usuário</Botao>
       </div>
@@ -104,7 +104,7 @@ export default function Usuarios() {
                     {!u.telegram && <span className="text-tinta-4" title="Ainda não conectou o Telegram">não conectado</span>}
                     {!!u.telegram && <TelegramLogo size={14} weight="fill" className="text-[#2aabee]" />}
                     {u.alerta_email ? <span className="flex items-center gap-1 rounded-md bg-painel-alto px-1.5 py-0.5 text-tinta-2"><BellRing className="size-3" />Alertas</span> : null}
-                    {u.chamado_email ? <span className="flex items-center gap-1 rounded-md bg-painel-alto px-1.5 py-0.5 text-tinta-2"><Mail className="size-3" />Chamados</span> : null}
+                    {u.chamado_email ? <span className="flex items-center gap-1 rounded-md bg-painel-alto px-1.5 py-0.5 text-tinta-2"><Mail className="size-3" />Tickets</span> : null}
                     {!u.alerta_email && !u.chamado_email && <span className="text-tinta-4">Nada</span>}
                   </div>
                 </td>
@@ -145,7 +145,7 @@ export default function Usuarios() {
             </fieldset>
             <div className="flex flex-col gap-2.5">
               <Chave rotulo="Recebe alertas no Telegram" ligado={!!editando.alerta_email} onChange={v => setEditando({ ...editando, alerta_email: +v })} />
-              <Chave rotulo="Recebe chamados novos e respostas no Telegram" ligado={!!editando.chamado_email} onChange={v => setEditando({ ...editando, chamado_email: +v })} />
+              <Chave rotulo="Recebe tickets novos e respostas no Telegram" ligado={!!editando.chamado_email} onChange={v => setEditando({ ...editando, chamado_email: +v })} />
               <Chave rotulo="Acesso ativo" ligado={!!editando.ativo} onChange={v => setEditando({ ...editando, ativo: +v })} />
             </div>
             {erro && <p className="text-[12px] text-desastre">{erro}</p>}
