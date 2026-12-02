@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Fragment, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { ArrowsLeftRight, CaretLeft, CheckCircle, EyeSlash, IdentificationCard, Lightning, PaperPlaneRight, Ticket, UserCirclePlus, WhatsappLogo } from '@phosphor-icons/react'
 import { Loader2 } from 'lucide-react'
 import { api, useApi, type WaConversa, type WaConversaDetalhe, type WaEstado } from '../lib/api'
-import { dataHora, desde } from '../lib/fmt'
+import { desde, hora } from '../lib/fmt'
 import { useSessao } from '../lib/sessao'
 import { Botao, Card, Carregando, Led, Vazio } from '../components/ui'
 import Modal from '../components/Modal'
@@ -38,6 +38,23 @@ const PRESETS: { rotulo: string; texto: string }[] = [
   { rotulo: 'Número do ticket', texto: 'Registrei seu atendimento no nosso sistema. O número do seu ticket é {ticket} — pode acompanhar por ele. 📋' },
   { rotulo: 'Encerrar', texto: 'Posso ajudar em mais alguma coisa? Se estiver tudo certo, vou concluir este atendimento por aqui. Obrigado! 🙂' },
 ]
+
+function IconeAcao({ title, onClick, disabled, children }: { title: string; onClick: () => void; disabled?: boolean; children: ReactNode }) {
+  return (
+    <button type="button" title={title} onClick={onClick} disabled={disabled}
+      className="grid size-8 shrink-0 place-items-center rounded-lg border border-fio text-tinta-2 transition-colors hover:bg-realce hover:text-tinta disabled:opacity-50">
+      {children}
+    </button>
+  )
+}
+
+function diaLabel(ts: number) {
+  const d = new Date(ts * 1000), hoje = new Date(), ontem = new Date()
+  ontem.setDate(hoje.getDate() - 1)
+  if (d.toDateString() === hoje.toDateString()) return 'Hoje'
+  if (d.toDateString() === ontem.toDateString()) return 'Ontem'
+  return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', ...(d.getFullYear() !== hoje.getFullYear() ? { year: '2-digit' } : {}) })
+}
 
 export default function Whatsapp() {
   const { dados: conversas, erro, recarregar } = useApi<WaConversa[]>('/api/whatsapp/conversas', 20000, ['whatsapp'])
@@ -177,48 +194,65 @@ function Conversa({ id, onVoltar, onMudou }: { id: number; onVoltar: () => void;
   const semDono = !c.responsavel
 
   return (
-    <Card className="sem-lift flex max-h-[76vh] flex-col !p-0">
-      {/* Cabeçalho */}
-      <div className="flex flex-col gap-2.5 border-b border-fio px-4 py-3">
-        <div className="flex min-w-0 flex-1 items-center gap-2">
-          <button onClick={onVoltar} className="grid size-8 shrink-0 place-items-center rounded-lg text-tinta-2 hover:bg-realce md:hidden"><CaretLeft size={18} /></button>
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-              <span className="truncate font-semibold">{nomeExibido(c)}</span>
-              <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium" style={{ color: e.cor }}><Led cor={e.cor} pulsa={c.estado === 'fila'} />{e.rotulo}</span>
-              <button onClick={() => setEditar(true)} title="Identificar ou editar o contato"
-                className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-tinta-3 transition-colors hover:bg-realce hover:text-tinta">
-                <IdentificationCard size={14} />{nomeValido(c.nome) ? 'editar' : 'identificar'}
-              </button>
-            </div>
-            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] text-tinta-3">
-              {c.unidade && <span className="truncate">{c.unidade}</span>}
-              <span className="inline-flex items-center gap-1" title="O número do cliente não é mostrado à equipe"><EyeSlash size={12} />número oculto</span>
-              {c.responsavel_nome && <span className="truncate">· {c.responsavel_nome}</span>}
-            </div>
+    <Card className="sem-lift flex max-h-[82vh] min-h-[62vh] flex-col !p-0">
+      {/* Cabeçalho enxuto: nome + estado numa linha, ações como ícones */}
+      <div className="flex items-center gap-2 border-b border-fio px-3 py-2.5 sm:px-4">
+        <button onClick={onVoltar} className="grid size-8 shrink-0 place-items-center rounded-lg text-tinta-2 hover:bg-realce md:hidden"><CaretLeft size={18} /></button>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5">
+            <span className="truncate font-semibold">{nomeExibido(c)}</span>
+            <button onClick={() => setEditar(true)} title={nomeValido(c.nome) ? 'Editar contato' : 'Identificar contato'}
+              className="grid size-6 shrink-0 place-items-center rounded-md text-tinta-4 transition-colors hover:bg-realce hover:text-tinta"><IdentificationCard size={15} /></button>
+          </div>
+          <div className="flex items-center gap-x-1.5 truncate text-[11px] text-tinta-4">
+            <span className="inline-flex shrink-0 items-center gap-1 font-medium" style={{ color: e.cor }}><Led cor={e.cor} pulsa={c.estado === 'fila'} />{e.rotulo}</span>
+            {c.unidade && <span className="truncate">· {c.unidade}</span>}
+            {c.responsavel_nome && <span className="truncate">· {c.responsavel_nome}</span>}
+            <span className="shrink-0" title="O número do cliente fica oculto para a equipe"><EyeSlash size={11} /></span>
           </div>
         </div>
-        <div className="flex shrink-0 flex-wrap gap-1.5">
+        <div className="flex shrink-0 items-center gap-1">
           {semDono && c.estado !== 'concluida' && <Botao variante="primario" disabled={ocupado} onClick={() => agir(`/api/whatsapp/conversas/${id}/assumir`)}><UserCirclePlus />Assumir</Botao>}
-          <Botao disabled={ocupado} onClick={() => setNovoTicket(true)} title="Abrir um ticket para este cliente"><Ticket />Abrir ticket</Botao>
-          {c.estado !== 'concluida' && <Botao disabled={ocupado} onClick={() => setTransferir(true)}><ArrowsLeftRight />Transferir</Botao>}
-          {c.estado !== 'concluida' && <Botao disabled={ocupado} onClick={() => agir(`/api/whatsapp/conversas/${id}/concluir`)}><CheckCircle />Concluir</Botao>}
+          <IconeAcao title="Abrir ticket para o cliente" disabled={ocupado} onClick={() => setNovoTicket(true)}><Ticket size={17} /></IconeAcao>
+          {c.estado !== 'concluida' && <IconeAcao title="Transferir conversa" disabled={ocupado} onClick={() => setTransferir(true)}><ArrowsLeftRight size={17} /></IconeAcao>}
+          {c.estado !== 'concluida' && <IconeAcao title="Concluir atendimento" disabled={ocupado} onClick={() => agir(`/api/whatsapp/conversas/${id}/concluir`)}><CheckCircle size={17} /></IconeAcao>}
         </div>
       </div>
 
-      {/* Mensagens */}
-      <ol className="flex flex-1 flex-col gap-3 overflow-y-auto px-4 py-4">
-        {c.mensagens.map(m => m.direcao === 'sistema'
-          ? <li key={m.seq} className="flex items-center gap-3 text-[11px] text-tinta-3">
-              <span className="h-px flex-1 bg-fio" /><span>{m.texto} · {dataHora(m.em)}</span><span className="h-px flex-1 bg-fio" />
-            </li>
-          : <li key={m.seq} className={`flex flex-col ${m.direcao === 'saida' ? 'items-end' : 'items-start'}`}>
-              <div className="mb-1 text-[11px] text-tinta-3">{m.direcao === 'saida' ? (m.autor_nome ?? 'Equipe') : nomeExibido(c)} · {dataHora(m.em)}</div>
-              <div className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-3.5 py-2.5 leading-relaxed text-tinta ${m.direcao === 'saida' ? 'rounded-tr-md bg-fibra/15' : 'rounded-tl-md bg-painel-alto'}`}>{m.texto}</div>
-              {m.direcao === 'saida' && m.status && (
-                <div className={`mt-1 text-[10.5px] ${m.status.startsWith('falha') ? 'text-desastre' : 'text-tinta-4'}`}>{statusTexto(m.status)}</div>
+      {/* Mensagens: agrupadas por lado como no WhatsApp (nome 1x no topo, hora 1x no fim do grupo) */}
+      <ol className="flex flex-1 flex-col overflow-y-auto px-3 py-4 sm:px-5">
+        {c.mensagens.map((m, i) => {
+          const prev = c.mensagens[i - 1], next = c.mensagens[i + 1]
+          const dia = (t: number) => new Date(t * 1000).toDateString()
+          const novoDia = !prev || dia(prev.em) !== dia(m.em)
+          if (m.direcao === 'sistema')
+            return (
+              <li key={m.seq} className="my-2.5 flex items-center gap-3 text-[11px] text-tinta-4">
+                <span className="h-px flex-1 bg-fio" /><span className="px-1 text-center">{m.texto} · {hora(m.em)}</span><span className="h-px flex-1 bg-fio" />
+              </li>
+            )
+          const saida = m.direcao === 'saida'
+          const agrupa = !!prev && prev.direcao === m.direcao && !novoDia && m.em - prev.em < 300
+          const fimGrupo = !next || next.direcao !== m.direcao || dia(next.em) !== dia(m.em) || next.em - m.em >= 300
+          const cantos = saida
+            ? `${agrupa ? 'rounded-tr-md ' : ''}${fimGrupo ? '' : 'rounded-br-md'}`
+            : `${agrupa ? 'rounded-tl-md ' : ''}${fimGrupo ? '' : 'rounded-bl-md'}`
+          const falhou = saida && m.status?.startsWith('falha')
+          return (
+            <Fragment key={m.seq}>
+              {novoDia && (
+                <li className="my-3 flex justify-center"><span className="rounded-full bg-painel-alto px-2.5 py-0.5 text-[10.5px] text-tinta-3">{diaLabel(m.em)}</span></li>
               )}
-            </li>)}
+              <li className={`flex flex-col ${saida ? 'items-end' : 'items-start'} ${agrupa ? 'mt-0.5' : 'mt-3'}`}>
+                {!agrupa && <span className="mb-1 px-1 text-[11px] text-tinta-4">{saida ? (m.autor_nome ?? 'Equipe') : nomeExibido(c)}</span>}
+                <div className={`max-w-[82%] whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 leading-relaxed text-tinta ${saida ? 'bg-fibra/15' : 'bg-painel-alto'} ${cantos}`}>{m.texto}</div>
+                {fimGrupo && (
+                  <span className={`mt-1 px-1 text-[10.5px] ${falhou ? 'text-desastre' : 'text-tinta-4'}`}>{hora(m.em)}{saida && m.status ? ` · ${statusTexto(m.status)}` : ''}</span>
+                )}
+              </li>
+            </Fragment>
+          )
+        })}
         <div ref={fim} />
       </ol>
 
