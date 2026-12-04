@@ -192,9 +192,11 @@ JANELA_INCIDENTE = 60  # mesma janela do Analista IA: eventos do mesmo host em 6
 
 
 @app.get("/api/alertas")
-def alertas(horas: int = 168, u=auth.exigir("alertas")):
+def alertas(horas: int = 168, todos: bool = False, u=auth.exigir("alertas")):
     abertos = {c["eventid"]: c["numero"] for c in livro.chamados()}
     lista = [dict(a, chamado=abertos.get(a["id"], a["chamado"])) for a in fonte.alertas(horas)]
+    if not todos:  # por padrão o painel mostra só o essencial; sintomas por porta/saúde genérica ficam fora
+        lista = [a for a in lista if not fonte.e_ruido(a["nome"])]
     # Agrupa em incidentes: o primeiro evento de cada grupo dá o id do incidente
     grupos: dict[str, tuple[int, str]] = {}
     for a in sorted(lista, key=lambda a: a["inicio"]):

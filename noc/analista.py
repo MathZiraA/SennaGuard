@@ -12,6 +12,7 @@ import argparse
 import json
 import logging
 import queue
+import re
 import threading
 import time
 from datetime import datetime
@@ -38,6 +39,24 @@ CHAVE = Path("/root/.anthropic_key")
 DIR_RELATORIOS = Path("/var/lib/noc-analista")
 
 log = logging.getLogger("analista")
+
+# Eventos de baixo valor (sintoma por porta, saúde genérica do Zabbix): não viram análise de IA (economia).
+_RUIDO = re.compile(
+    r"Interface .*Link (down|up)"
+    r"|Operating system description"
+    r"|High CPU utilization"
+    r"|Load average is too high"
+    r"|Carga do servidor alta"
+    r"|has been restarted"
+    r"|Number of installed packages"
+    r"|Disk read/write request"
+    r"|No SNMP data collection"
+    r"|Utilization of .* processes",
+    re.IGNORECASE)
+
+
+def e_ruido(nome: str | None) -> bool:
+    return bool(_RUIDO.search(nome or ""))
 
 SYSTEM = """Você é o Analista NOC de plantão da rede do TCC SENAI 2026 (Matriz e Filial). Quando o Zabbix \
 abre um incidente, você investiga com as ferramentas disponíveis e escreve um relatório curto e útil \
@@ -255,6 +274,9 @@ def servir():
                 return self._responder(400, {"erro": "JSON inválido"})
             # Só problemas novos; recuperações e atualizações (inclusive o próprio comentário da IA) são ignoradas
             if evento["status"] == "PROBLEM" and evento.get("atualizacao") != "1":
+                if e_ruido(evento["nome"]):  # sintoma/saúde genérica: não gasta IA (o enlace já é analisado)
+                    log.info("evento %s ignorado (ruído, sem IA): %s", evento["eventid"], evento["nome"])
+                    return self._responder(202, {"aceito": False, "motivo": "ruído (não analisado)"})
                 correlador.adicionar(evento)
                 log.info("evento %s recebido: %s / %s", evento["eventid"], evento["host"], evento["nome"])
                 return self._responder(202, {"aceito": True})

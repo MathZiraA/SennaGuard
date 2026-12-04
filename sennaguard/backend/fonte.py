@@ -7,6 +7,7 @@ import json
 import math
 import os
 import random
+import re
 import time
 import urllib.request
 
@@ -22,6 +23,38 @@ INICIO = int(os.environ.get("NOC_INICIO", "0") or 0)
 SIMULACAO = not (URL and TOKEN)
 
 SEVERIDADES = {"5": "Desastre", "4": "Alta", "3": "Média", "2": "Aviso", "1": "Informação", "0": "Não classificada"}
+
+# Classificação de alertas: cortar o ruído (sintomas por porta, saúde genérica do Zabbix) e manter só o
+# essencial — 1 alerta por incidente. Usado nos avisos (Telegram/e-mail), no site e no Analista IA (Gemini).
+_RUIDO = re.compile(
+    r"Interface .*Link (down|up)"          # link down/up por porta: é sintoma; o alerta de enlace já cobre
+    r"|Operating system description"
+    r"|High CPU utilization"
+    r"|Load average is too high"
+    r"|Carga do servidor alta"
+    r"|has been restarted"
+    r"|Number of installed packages"
+    r"|Disk read/write request"
+    r"|No SNMP data collection"
+    r"|Utilization of .* processes",
+    re.IGNORECASE)
+_RADIO = re.compile(r"R[ÁA]DIO", re.IGNORECASE)
+_FAILOVER_FIBRA = re.compile(r"Link FIBRA caiu|failover para R[ÁA]DIO", re.IGNORECASE)
+
+
+def e_ruido(nome: str | None) -> bool:
+    """Alerta de baixo valor (sintoma/saúde genérica) que não deve virar aviso nem análise de IA."""
+    return bool(_RUIDO.search(nome or ""))
+
+
+def e_radio(nome: str | None) -> bool:
+    """Relacionado ao rádio (frequência/sinal/latência) — a CTI quer receber, de forma reduzida."""
+    return bool(_RADIO.search(nome or ""))
+
+
+def coberto_por_caminho(nome: str | None) -> bool:
+    """O failover fibra↔rádio já vira uma única mensagem no vigiar_enlace; evita o aviso duplicado."""
+    return bool(_FAILOVER_FIBRA.search(nome or ""))
 
 
 def call(method, params):

@@ -77,10 +77,15 @@ def vigiar_alertas():
         return
     for eid in set(ativos) - anteriores:
         a = ativos[eid]
-        if a["nivel"] >= 3:  # Média ou mais grave
+        nome = a["nome"]
+        # 1 alerta por incidente: corta o ruído (sintomas por porta, saúde genérica) e o failover
+        # fibra↔rádio (que já vira uma mensagem única no vigiar_enlace). Mantém o essencial + rádio.
+        if fonte.e_ruido(nome) or fonte.coberto_por_caminho(nome):
+            continue
+        if a["nivel"] >= 3 or fonte.e_radio(nome):  # Média+ ou algo de rádio (inclui PREVISÃO, que é Aviso)
             icone = "🔴" if a["nivel"] >= 4 else "🟣"
-            telegram.para_equipe(f"{icone} <b>{a['severidade']}</b> · {_e(a['host'])}\n{_e(a['nome'])}", preferencia="alerta_email",
-                                 tipo=TIPO_ALERTA[min(a["nivel"], 5)], urgente=a["nivel"] >= 5)
+            telegram.para_equipe(f"{icone} <b>{a['severidade']}</b> · {_e(a['host'])}\n{_e(nome)}", preferencia="alerta_email",
+                                 tipo=TIPO_ALERTA.get(min(a["nivel"], 5), "media"), urgente=a["nivel"] >= 5)
 
 
 @tarefa(3)
