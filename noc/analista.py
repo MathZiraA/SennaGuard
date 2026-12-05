@@ -26,11 +26,12 @@ import config
 import ferramentas
 from config import C
 import provedor_gemini
+import provedor_groq
 import provedor_teste
 from zbx import TOKEN_ANALISTA, call
 
 PORTA = 8765
-JANELA_CORRELACAO = 60          # segundos para juntar eventos do mesmo host num incidente só
+JANELA_CORRELACAO = 15          # segundos para juntar eventos do mesmo host num incidente só (relacionados chegam em poucos s)
 COOLDOWN_TRIGGER = 15 * 60      # não reanalisa o mesmo problema (link oscilando) antes disso
 MAX_ANALISES_HORA = 12          # teto de custo
 LIMITE_COMENTARIO = 2000        # acknowledges.message no Zabbix 7.0 é varchar(2048)
@@ -113,33 +114,57 @@ Afirme apenas o que os dados mostram. Se faltou dado (SNMP sem resposta, SSH ind
 qual e como isso limita a conclusão. Nunca invente valores, horários ou comandos executados."""
 
 
-def provedor():
-    """Claude tem prioridade se houver chave; senão, Gemini (gratuito). MODO_TESTE sobrepõe ambos."""
+def _ordem():
+    """Provedores disponíveis em ordem de preferência. O 1º é o principal; os demais são reserva.
+    MODO_TESTE sobrepõe tudo. Em produção: Groq (gratuito, rápido e estável) principal, Gemini
+    (gratuito) reserva; Claude entra na frente só se houver chave da Anthropic. Groq ficou na frente
+    porque o Gemini gratuito anda saturando (503/504) e travava a análise por minutos."""
     if provedor_teste.disponivel():
-        return "teste"
+        return ["teste"]
+    o = []
     if CHAVE.exists():
-        return "claude"
+        o.append("claude")
+    if provedor_groq.disponivel():
+        o.append("groq")
     if provedor_gemini.disponivel():
-        return "gemini"
-    return None
+        o.append("gemini")
+    return o
+
+
+def provedor():
+    """Provedor principal (o primeiro da ordem), para o /saude e o log de inicialização."""
+    o = _ordem()
+    return o[0] if o else None
 
 
 def analisar(eventos):
-    """Roda a investigação da IA sobre um lote de eventos. Retorna (relatorio, metadados)."""
+    """Roda a investigação da IA sobre um lote de eventos. Retorna (relatorio, metadados).
+    Tenta os provedores em ordem; se o principal saturar/falhar, cai na reserva automaticamente."""
     host = eventos[0]["host"]
     lista = "\n".join(f"- evento {e['eventid']} | início {e.get('horario', '?')} | {e.get('severidade', '?')} | {e['nome']}"
                       for e in eventos)
     pedido = (f"Host: {host}\nAgora: {datetime.now():%d/%m/%Y %H:%M:%S}\n"
               f"Problemas abertos pelo Zabbix e agrupados como um incidente:\n{lista}\n\n"
               "Investigue e escreva o relatório.")
-    qual = provedor()
-    if qual == "teste":
-        return provedor_teste.analisar(SYSTEM, pedido, ferramentas.FUNCOES)
-    if qual == "gemini":
-        return provedor_gemini.analisar(SYSTEM, pedido, ferramentas.FUNCOES)
-    if qual is None:
-        raise RuntimeError(f"nenhuma chave de IA: crie {provedor_gemini.CHAVE} (Gemini) ou {CHAVE} (Claude)")
-    return _analisar_claude(pedido)
+    ordem = _ordem()
+    if not ordem:
+        raise RuntimeError(f"nenhuma chave de IA: crie {provedor_gemini.CHAVE} (Gemini), "
+                           f"{provedor_groq.CHAVE} (Groq) ou {CHAVE} (Claude)")
+    erros = []
+    for qual in ordem:
+        try:
+            if qual == "teste":
+                return provedor_teste.analisar(SYSTEM, pedido, ferramentas.FUNCOES)
+            if qual == "gemini":
+                return provedor_gemini.analisar(SYSTEM, pedido, ferramentas.FUNCOES)
+            if qual == "groq":
+                return provedor_groq.analisar(SYSTEM, pedido, ferramentas.FUNCOES)
+            if qual == "claude":
+                return _analisar_claude(pedido)
+        except Exception as e:
+            erros.append(f"{qual}: {e}")
+            log.warning("provedor %s falhou (%s), tentando a reserva", qual, e)
+    raise RuntimeError("todos os provedores de IA falharam: " + " | ".join(erros))
 
 
 def _analisar_claude(pedido):

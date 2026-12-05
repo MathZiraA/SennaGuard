@@ -11,7 +11,6 @@ CHAVE = Path("/root/.gemini_key")
 # Aliases da camada gratuita, em ordem de preferência (versões fixas antigas saem do ar).
 # A camada gratuita costuma responder 503/429 em horário de pico: aí tenta o próximo.
 MODELOS = ["gemini-3.5-flash", "gemini-flash-latest", "gemini-flash-lite-latest"]
-TENTATIVAS_POR_MODELO = 2
 
 log = logging.getLogger("analista")
 
@@ -21,25 +20,22 @@ def disponivel():
 
 
 def analisar(system, pedido, funcoes):
-    """Tenta cada modelo da lista até um responder. Retorna (relatorio, metadados)."""
-    # Sem tempo limite, uma resposta que nunca chega travava a fila inteira do analista
-    cliente = genai.Client(api_key=CHAVE.read_text().strip(), http_options=types.HttpOptions(timeout=90_000))
+    """Uma passada rápida pelos modelos (sem esperas longas). Se todos saturarem, o analista
+    cai no provedor reserva (Groq) em seguida. Retorna (relatorio, metadados)."""
+    # Timeout curto: como o Gemini agora é RESERVA, se ele não responde rápido a gente nem insiste
+    cliente = genai.Client(api_key=CHAVE.read_text().strip(), http_options=types.HttpOptions(timeout=20_000))
     ultimo_erro = None
     for modelo in MODELOS:
-        for tentativa in range(TENTATIVAS_POR_MODELO):
-            try:
-                return _analisar(cliente, modelo, system, pedido, funcoes)
-            except errors.APIError as e:
-                if e.code not in (429, 500, 503):
-                    raise
-                ultimo_erro = e
-                log.warning("Gemini %s indisponível (%s), tentativa %d", modelo, e.code, tentativa + 1)
-                time.sleep(10)
-            except (httpx.TransportError, OSError) as e:
-                # Rede ou DNS fora por instantes (ex.: VM recém-ligada): espera mais antes de tentar de novo
-                ultimo_erro = e
-                log.warning("sem conexão com o Gemini (%s), tentativa %d", e, tentativa + 1)
-                time.sleep(30)
+        try:
+            return _analisar(cliente, modelo, system, pedido, funcoes)
+        except errors.APIError as e:
+            if e.code not in (429, 500, 503, 504):
+                raise
+            ultimo_erro = e
+            log.warning("Gemini %s indisponível (%s), tentando o próximo", modelo, e.code)
+        except (httpx.TransportError, httpx.TimeoutException, OSError) as e:
+            ultimo_erro = e
+            log.warning("sem conexão com o Gemini (%s), tentando o próximo", e)
     raise RuntimeError(f"todos os modelos Gemini indisponíveis no momento: {ultimo_erro}")
 
 

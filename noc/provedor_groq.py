@@ -1,0 +1,157 @@
+"""Provedor Groq (gratuito, API compatível com OpenAI) — reserva do Analista NOC.
+
+Entra quando o Gemini satura (503/429). Usa as mesmas ferramentas Python do analista:
+gera o esquema OpenAI a partir da assinatura/docstring e roda o laço de tool-calling.
+"""
+import inspect
+import json
+import logging
+import re
+import time
+from pathlib import Path
+from typing import Literal, get_args, get_origin, get_type_hints
+
+import httpx
+
+CHAVE = Path("/root/.groq_key")
+URL = "https://api.groq.com/openai/v1/chat/completions"
+# gpt-oss-120b é o mais capaz com ferramentas; o 20b segura se o 120b der 503.
+MODELOS = ["openai/gpt-oss-120b", "openai/gpt-oss-20b"]
+MAX_ITER = 8
+TIMEOUT = 60
+LIMITE_DESCRICAO = 140   # descrição curta no esquema: cada token aqui é reenviado a cada rodada
+# Instrução só da Groq (tem teto de 8000 tokens/min): investigar com poucas chamadas economiza tokens
+# e mantém a análise rápida. Não entra no prompt do Gemini/Claude.
+EFICIENCIA = ("\n\nEFICIÊNCIA (responda rápido): investigue com o MÍNIMO de chamadas de ferramenta "
+              "(idealmente 2, no máximo 3). Comece por estado_atual e eventos_recentes; só chame outra "
+              "ferramenta se faltar um dado essencial para a causa. NUNCA repita a mesma consulta. "
+              "Assim que tiver evidência suficiente, escreva o relatório no formato pedido.")
+# A conta gratuita do Groq limita ~8000 tokens/min; o balde recarrega em segundos. Como reserva,
+# em vez de desistir no 429 a gente espera o recarregamento (honrando o retry-after) e repete.
+MAX_ESPERAS_429 = 6
+TETO_ESPERA_429 = 12          # nunca espera mais que isso por recarga (segundos)
+LIMITE_RESULTADO = 1500       # corta resultado de ferramenta: menos tokens = menos esbarrões no limite
+
+log = logging.getLogger("analista")
+
+
+def disponivel():
+    return CHAVE.exists()
+
+
+def _segundos(valor):
+    """Converte '5', '8.077s' ou '4m19.2s' (headers do Groq) em segundos."""
+    s = str(valor).strip()
+    if re.fullmatch(r"[0-9.]+", s):
+        return float(s)
+    total = 0.0
+    for num, un in re.findall(r"([0-9.]+)\s*(ms|m|s|h)", s):
+        total += float(num) * {"ms": 0.001, "s": 1, "m": 60, "h": 3600}[un]
+    return total or 5.0
+
+
+def _post(cli, modelo, msgs, tools, chave):
+    """Uma chamada ao Groq, esperando e repetindo em 429 (limite de taxa da conta gratuita)."""
+    r = None
+    for espera in range(MAX_ESPERAS_429 + 1):
+        r = cli.post(URL, headers={"Authorization": f"Bearer {chave}"},
+                     json={"model": modelo, "messages": msgs, "tools": tools,
+                           "tool_choice": "auto" if tools else "none", "temperature": 0.2})
+        if r.status_code == 429 and espera < MAX_ESPERAS_429:
+            ra = r.headers.get("retry-after") or r.headers.get("x-ratelimit-reset-tokens") or "5"
+            seg = min(_segundos(ra) + 0.5, TETO_ESPERA_429)
+            log.warning("Groq %s no limite de taxa (429), aguardando %.1fs e repetindo", modelo, seg)
+            time.sleep(seg)
+            continue
+        r.raise_for_status()
+        return r.json()
+    r.raise_for_status()
+
+
+def _tipo(anot):
+    if anot is int:
+        return {"type": "integer"}
+    if anot is float:
+        return {"type": "number"}
+    if anot is bool:
+        return {"type": "boolean"}
+    if get_origin(anot) is Literal:
+        return {"type": "string", "enum": [str(x) for x in get_args(anot)]}
+    return {"type": "string"}
+
+
+def _esquema(fn):
+    """Monta o esquema de ferramenta no formato OpenAI a partir da função Python."""
+    sig = inspect.signature(fn)
+    try:
+        hints = get_type_hints(fn)
+    except Exception:
+        hints = {}
+    props, req = {}, []
+    for nome, par in sig.parameters.items():
+        props[nome] = _tipo(hints.get(nome, str))
+        if par.default is inspect.Parameter.empty:
+            req.append(nome)
+    desc = " ".join((fn.__doc__ or "").split())[:LIMITE_DESCRICAO]  # colapsa quebras e encurta
+    return {"type": "function", "function": {
+        "name": fn.__name__, "description": desc,
+        "parameters": {"type": "object", "properties": props, "required": req}}}
+
+
+def analisar(system, pedido, funcoes):
+    """Mesma interface do provedor_gemini. Retorna (texto, metadados)."""
+    chave = CHAVE.read_text().strip()
+    mapa = {f.__name__: f for f in funcoes}
+    tools = [_esquema(f) for f in funcoes] or None
+    system = system + EFICIENCIA
+    ultimo = None
+    for modelo in MODELOS:
+        try:
+            return _rodar(modelo, system, pedido, tools, mapa, chave)
+        except httpx.HTTPStatusError as e:
+            if e.response.status_code not in (429, 500, 502, 503, 504):
+                raise
+            ultimo = e
+            log.warning("Groq %s indisponível (%s), tentando o próximo", modelo, e.response.status_code)
+        except (httpx.TransportError, httpx.TimeoutException) as e:
+            ultimo = e
+            log.warning("Groq %s sem resposta (%s), tentando o próximo", modelo, type(e).__name__)
+    raise RuntimeError(f"todos os modelos Groq indisponíveis: {ultimo}")
+
+
+def _rodar(modelo, system, pedido, tools, mapa, chave):
+    inicio = time.time()
+    msgs = [{"role": "system", "content": system}, {"role": "user", "content": pedido}]
+    chamadas, uso = [], {}
+    with httpx.Client(timeout=TIMEOUT) as cli:
+        for _ in range(MAX_ITER):
+            corpo = _post(cli, modelo, msgs, tools, chave)
+            uso = corpo.get("usage") or uso
+            m = corpo["choices"][0]["message"]
+            tcs = m.get("tool_calls")
+            if not tcs:
+                meta = {"modelo": modelo, "segundos": round(time.time() - inicio, 1),
+                        "tokens_entrada": uso.get("prompt_tokens", 0), "tokens_saida": uso.get("completion_tokens", 0),
+                        "ferramentas": chamadas}
+                return (m.get("content") or "").strip(), meta
+            msgs.append({"role": "assistant", "content": m.get("content") or "", "tool_calls": tcs})
+            for tc in tcs:
+                nome = tc.get("function", {}).get("name", "")
+                try:
+                    args = json.loads(tc["function"].get("arguments") or "{}")
+                    if not isinstance(args, dict):
+                        args = {}
+                except Exception:
+                    args = {}
+                fn = mapa.get(nome)
+                if fn is None:
+                    res = f"ferramenta '{nome}' não existe"
+                else:
+                    args = {k: v for k, v in args.items() if k in inspect.signature(fn).parameters}
+                    chamadas.append(f"{nome}({json.dumps(args, ensure_ascii=False)})")
+                    try:
+                        res = fn(**args)
+                    except Exception as e:
+                        res = f"erro ao executar {nome}: {e}"
+                msgs.append({"role": "tool", "tool_call_id": tc.get("id", ""), "content": str(res)[:LIMITE_RESULTADO]})
+    raise RuntimeError("Groq: muitas iterações sem relatório final")
