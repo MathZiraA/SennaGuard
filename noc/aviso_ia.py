@@ -8,6 +8,7 @@ import json
 import logging
 import sqlite3
 import time
+import urllib.error
 import urllib.request
 from html import escape
 from pathlib import Path
@@ -63,15 +64,21 @@ def ias_fora(eventos, erros):
                  f"{problemas}\n\nVerifique o incidente manualmente no Zabbix/SennaGuard.")
         enviados = 0
         for chat in _chats(banco):
-            try:
-                req = urllib.request.Request(
-                    f"https://api.telegram.org/bot{token}/sendMessage",
-                    data=json.dumps({"chat_id": chat, "text": texto, "parse_mode": "HTML"}).encode(),
-                    headers={"Content-Type": "application/json"})
-                urllib.request.urlopen(req, timeout=15).read()
-                enviados += 1
-            except Exception as e:
-                log.warning("aviso de IA fora: falha ao enviar para %s: %s", chat, e)
+            for i, espera in enumerate((0, 2, 5)):  # a rede da escola às vezes derruba o TLS por segundos
+                time.sleep(espera)
+                try:
+                    req = urllib.request.Request(
+                        f"https://api.telegram.org/bot{token}/sendMessage",
+                        data=json.dumps({"chat_id": chat, "text": texto, "parse_mode": "HTML"}).encode(),
+                        headers={"Content-Type": "application/json"})
+                    urllib.request.urlopen(req, timeout=15).read()
+                    enviados += 1
+                    break
+                except urllib.error.HTTPError as e:  # recusa do Telegram (ex.: bot bloqueado): não repete
+                    log.warning("aviso de IA fora: Telegram recusou %s: %s", chat, e)
+                    break
+                except Exception as e:
+                    log.warning("aviso de IA fora: falha ao enviar para %s (tentativa %d): %s", chat, i + 1, e)
         CONTROLE.parent.mkdir(parents=True, exist_ok=True)
         CONTROLE.write_text(str(agora))
         log.warning("aviso de IA fora enviado no Telegram para %d pessoa(s). Erros: %s", enviados, erros)

@@ -9,6 +9,7 @@ import os
 import secrets
 import threading
 import time
+import urllib.error
 import urllib.request
 import uuid
 
@@ -48,11 +49,32 @@ def _em_segundo_plano(fn, *args):
     threading.Thread(target=fn, args=args, daemon=True).start()
 
 
+# Espera antes de cada tentativa (s). A rede da escola às vezes derruba o handshake TLS com o Telegram
+# por alguns segundos: repetindo, o aviso chega em vez de ser descartado.
+TENTATIVAS = (0, 2, 5)
+
+
+def _tentar(descricao, fn):
+    """Roda fn com até 3 tentativas em falha de rede. Recusa do Telegram (erro HTTP, ex.: bot bloqueado) não repete.
+    Nunca levanta exceção: Telegram fora do ar não pode derrubar a ação de quem está usando o painel."""
+    for i, espera in enumerate(TENTATIVAS):
+        time.sleep(espera)
+        try:
+            return fn()
+        except urllib.error.HTTPError as e:
+            log.warning("Telegram recusou %s: %s", descricao, e)
+            return None
+        except Exception as e:
+            if i == len(TENTATIVAS) - 1:
+                log.warning("falha ao %s após %d tentativas: %s", descricao, len(TENTATIVAS), e)
+            else:
+                log.info("falha de rede ao %s (tentativa %d), repetindo: %s", descricao, i + 1, e)
+    return None
+
+
 def _enviar(chat_id, texto):
-    try:
-        _api("sendMessage", {"chat_id": chat_id, "text": texto, "parse_mode": "HTML", "disable_web_page_preview": True})
-    except Exception as e:  # Telegram fora do ar não pode derrubar a ação de quem está usando o painel
-        log.warning("falha ao enviar Telegram para %s: %s", chat_id, e)
+    _tentar(f"enviar Telegram para {chat_id}", lambda: _api(
+        "sendMessage", {"chat_id": chat_id, "text": texto, "parse_mode": "HTML", "disable_web_page_preview": True}))
 
 
 def enviar_documento(chat_id, nome, conteudo: bytes, legenda=""):
@@ -65,10 +87,8 @@ def enviar_documento(chat_id, nome, conteudo: bytes, legenda=""):
     partes.append(f'--{limite}\r\nContent-Disposition: form-data; name="document"; filename="{nome}"\r\n'
                   f'Content-Type: application/pdf\r\n\r\n'.encode() + conteudo + b"\r\n")
     partes.append(f"--{limite}--\r\n".encode())
-    try:
-        _api("sendDocument", corpo=b"".join(partes), tipo=f"multipart/form-data; boundary={limite}", timeout=60)
-    except Exception as e:
-        log.warning("falha ao enviar documento para %s: %s", chat_id, e)
+    _tentar(f"enviar documento para {chat_id}", lambda: _api(
+        "sendDocument", corpo=b"".join(partes), tipo=f"multipart/form-data; boundary={limite}", timeout=60))
 
 
 def preferencias(guardado):
@@ -129,8 +149,9 @@ def ler_mensagens():
                     con.execute("update usuarios set telegram_chat_id=? where id=?", (str(chat), r[0]))
                     con.execute("delete from telegram_codigos where codigo=?", (codigo,))
                     nome = con.execute("select nome from usuarios where id=?", (r[0],)).fetchone()[0]
-            _enviar(chat, f"✅ Pronto, {nome}! Você vai receber os avisos do SennaGuard aqui." if r
-                    else "Código inválido ou expirado. Gere um novo em SennaGuard → seu nome → Conectar Telegram.")
+            # Em segundo plano: as tentativas de reenvio não podem segurar a leitura das próximas mensagens
+            _em_segundo_plano(_enviar, chat, f"✅ Pronto, {nome}! Você vai receber os avisos do SennaGuard aqui." if r
+                              else "Código inválido ou expirado. Gere um novo em SennaGuard → seu nome → Conectar Telegram.")
     except Exception as e:
         log.warning("falha ao ler o Telegram: %s", e)
 
