@@ -21,6 +21,7 @@ from pathlib import Path
 
 import anthropic
 
+import aviso_ia
 import chamados
 import config
 import ferramentas
@@ -114,6 +115,14 @@ Afirme apenas o que os dados mostram. Se faltou dado (SNMP sem resposta, SSH ind
 qual e como isso limita a conclusão. Nunca invente valores, horários ou comandos executados."""
 
 
+class TodasIasFalharam(RuntimeError):
+    """Nenhum provedor de IA respondeu: o incidente fica sem análise automática."""
+
+    def __init__(self, erros):
+        super().__init__("todos os provedores de IA falharam: " + " | ".join(erros))
+        self.erros = erros
+
+
 def _ordem():
     """Provedores disponíveis em ordem de preferência. O 1º é o principal; os demais são reserva.
     MODO_TESTE sobrepõe tudo. Em produção: Groq (gratuito, rápido e estável) principal, Gemini
@@ -164,7 +173,7 @@ def analisar(eventos):
         except Exception as e:
             erros.append(f"{qual}: {e}")
             log.warning("provedor %s falhou (%s), tentando a reserva", qual, e)
-    raise RuntimeError("todos os provedores de IA falharam: " + " | ".join(erros))
+    raise TodasIasFalharam(erros)
 
 
 def _analisar_claude(pedido):
@@ -198,6 +207,16 @@ def _analisar_claude(pedido):
     meta = {"modelo": ultima.model, "segundos": round(time.time() - inicio, 1), "tokens_entrada": tok_in,
             "tokens_saida": tok_out, "ferramentas": chamadas, "stop_reason": ultima.stop_reason}
     return texto, meta
+
+
+def _sem_ia(eventos):
+    problemas = "\n".join(f"- {e.get('horario', '?')}  {e['nome']}" for e in eventos)
+    return ("RESUMO: Nenhuma IA respondeu agora (Groq e Gemini indisponíveis); a análise automática não foi gerada.\n"
+            f"LINHA DO TEMPO:\n{problemas}\n"
+            "CAUSA PROVÁVEL: não avaliada (sem IA).\n"
+            "IMPACTO: não avaliado (sem IA).\n"
+            "AÇÕES RECOMENDADAS:\n1. Verificar o incidente manualmente no Zabbix/SennaGuard.\n"
+            "2. A equipe foi avisada no Telegram.")
 
 
 def publicar(eventos, relatorio, meta):
@@ -263,6 +282,14 @@ def trabalhador(fila):
             log.info("análise concluída em %ss, %d+%d tokens, ferramentas: %s", meta["segundos"],
                      meta["tokens_entrada"], meta["tokens_saida"], meta["ferramentas"])
             publicar(lote, relatorio, meta)
+        except TodasIasFalharam as e:
+            log.error("incidente sem análise de IA: %s", e)
+            aviso_ia.ias_fora(lote, e.erros)
+            try:  # o chamado nunca fica vazio: comentário curto pedindo verificação manual
+                publicar(lote, _sem_ia(lote), {"modelo": "indisponível", "segundos": 0, "tokens_entrada": 0,
+                                               "tokens_saida": 0, "ferramentas": [], "erros": e.erros})
+            except Exception:
+                log.exception("falha ao publicar o aviso de análise indisponível")
         except Exception:
             log.exception("falha ao analisar o incidente")
 

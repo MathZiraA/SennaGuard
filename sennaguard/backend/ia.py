@@ -17,7 +17,7 @@ MODELO_CLAUDE = "claude-opus-5-5"
 # Mesma ordem do Analista IA (provedor_gemini.py), medida no servidor: o 3.5-flash responde quase sempre,
 # o flash-lite segura os picos e o flash-latest vive em 503. Um 429/503/timeout passa para o próximo.
 MODELOS_GEMINI = ["gemini-3.5-flash", "gemini-flash-lite-latest", "gemini-flash-latest"]
-TEMPO_LIMITE_MS = 40_000
+TEMPO_LIMITE_MS = 15_000  # chat: se o Gemini não responde em 15 s, já cai no Groq
 
 
 def _chave(caminho: Path, variavel: str):
