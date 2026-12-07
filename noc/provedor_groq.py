@@ -127,8 +127,9 @@ def analisar(system, pedido, funcoes):
     chave = CHAVE.read_text().strip()
     mapa = {f.__name__: f for f in funcoes}
     pedido, buscadas = _pre_buscar(pedido, mapa)
-    # O que já foi pré-buscado sai da lista: economiza esquema e evita a IA pedir de novo
-    tools = [_esquema(f) for f in funcoes if f.__name__ not in buscadas] or None
+    # Todas as ferramentas ficam na lista, inclusive as pré-buscadas: se o modelo pedir uma que não está
+    # na lista, a Groq recusa a chamada inteira com 400 (aconteceu em 07/12). Pedir de novo só gasta uma rodada.
+    tools = [_esquema(f) for f in funcoes] or None
     system = system + EFICIENCIA
     ultimo = None
     for modelo in MODELOS:
@@ -137,13 +138,18 @@ def analisar(system, pedido, funcoes):
             meta["pre_busca"] = sorted(buscadas)
             return texto, meta
         except httpx.HTTPStatusError as e:
-            if e.response.status_code not in (429, 500, 502, 503, 504):
+            # 400 entra: chamada de ferramenta malformada pelo modelo é aleatória; o outro modelo costuma passar
+            if e.response.status_code not in (400, 429, 500, 502, 503, 504):
                 raise
             ultimo = e
-            log.warning("Groq %s indisponível (%s), tentando o próximo", modelo, e.response.status_code)
+            log.warning("Groq %s recusou/indisponível (%s: %s), tentando o próximo",
+                        modelo, e.response.status_code, e.response.text[:300])
         except (httpx.TransportError, httpx.TimeoutException) as e:
             ultimo = e
             log.warning("Groq %s sem resposta (%s), tentando o próximo", modelo, type(e).__name__)
+        except RuntimeError as e:  # resposta vazia: tenta o outro modelo antes de desistir da Groq
+            ultimo = e
+            log.warning("Groq %s sem relatório (%s), tentando o próximo", modelo, e)
     raise RuntimeError(f"todos os modelos Groq indisponíveis: {ultimo}")
 
 
