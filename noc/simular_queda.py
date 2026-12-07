@@ -150,7 +150,7 @@ try:
                      lambda: call("problem.get", {"hostids": hostid, "output": ["eventid", "name"]}), limite=90)[0]
     eid = evento["eventid"]
     esperar("e-mail de alerta enviado", lambda: enviado(alertas(eid), "🚨"), limite=120)
-    comentario = esperar("análise da IA publicada no evento (60 s de agrupamento + investigação)",
+    comentario = esperar("análise da IA publicada no evento (15 s de agrupamento + investigação)",
                          lambda: [a for a in call("event.get", {"eventids": eid, "selectAcknowledges": ["message"]})[0]
                                   ["acknowledges"] if a["message"].startswith("ANÁLISE IA")], limite=360, passo=10)
     esperar("e-mail com a análise da IA enviado", lambda: enviado(alertas(eid), "[ANÁLISE IA]"), limite=120)
