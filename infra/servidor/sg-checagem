@@ -122,9 +122,11 @@ def ias():
                         {"contents": [{"parts": [{"text": "ok"}]}], "generationConfig": {"maxOutputTokens": 5}}, timeout=20)
     if st == 200:
         ok(f"Gemini (reserva) ok em {time.time() - t:.1f}s")
-    elif st in (429, 503, 504):
-        atencao(f"Gemini saturado agora (HTTP {st}) — a análise segue pela Groq")
-    else:
+    elif st in (429, 500, 503, 504) or (st == 0 and b"timed out" in corpo):
+        # Gemini é reserva: saturado/lento não impede a apresentação, a análise segue pela Groq
+        motivo = f"HTTP {st}" if st else f"sem resposta em {time.time() - t:.0f}s"
+        atencao(f"Gemini (reserva) saturado agora ({motivo}) — a análise segue pela Groq")
+    else:  # chave inválida, sem internet etc.: a reserva está quebrada de verdade
         ruim(f"Gemini falhou (HTTP {st}): {corpo[:120]!r}")
 
 
