@@ -1,0 +1,225 @@
+#!/opt/noc-analista/bin/python
+"""sg-checagem — checagem rápida antes da apresentação (só leitura, ~10 s).
+
+Mostra verde/vermelho para: serviços, painel, IAs (Groq/Gemini), Zabbix e alertas ativos,
+túnel/webhook do WhatsApp, Telegram e recursos da VM. Não muda nada no servidor.
+Instalar: cp sg-checagem /usr/local/bin/ && chmod 755 /usr/local/bin/sg-checagem
+"""
+import json
+import re
+import shutil
+import ssl
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+sys.path.insert(0, "/root/noc")
+
+VERDE, VERM, AMAR, CINZA, NEG, FIM = "\033[32m", "\033[31m", "\033[33m", "\033[90m", "\033[1m", "\033[0m"
+falhas, avisos = [], []
+
+
+def ok(t):
+    print(f"  {VERDE}✔{FIM} {t}")
+
+
+def ruim(t):
+    falhas.append(t)
+    print(f"  {VERM}✘ {t}{FIM}")
+
+
+def atencao(t):
+    avisos.append(t)
+    print(f"  {AMAR}! {t}{FIM}")
+
+
+def secao(t):
+    print(f"\n{NEG}{t}{FIM}")
+
+
+def env(caminho="/etc/sennaguard/sennaguard.env"):
+    d = {}
+    try:
+        for l in Path(caminho).read_text().splitlines():
+            if "=" in l and not l.lstrip().startswith("#"):
+                k, v = l.split("=", 1)
+                d[k.strip()] = v.strip().strip('"').strip("'")
+    except OSError:
+        pass
+    return d
+
+
+def http(url, dados=None, cab=None, timeout=10, contexto=None):
+    req = urllib.request.Request(url, data=json.dumps(dados).encode() if dados is not None else None,
+                                 headers={"Content-Type": "application/json", "User-Agent": "sg-checagem", **(cab or {})})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout, context=contexto) as r:
+            return r.status, r.read(), dict(r.headers)
+    except urllib.error.HTTPError as e:
+        return e.code, e.read(), dict(e.headers)
+    except Exception as e:
+        return 0, str(e).encode(), {}
+
+
+def tentar(nome, fn):
+    try:
+        fn()
+    except Exception as e:
+        ruim(f"{nome}: erro na checagem ({e})")
+
+
+# ------------------------------------------------------------------ serviços
+def servicos():
+    secao("Serviços")
+    for s in ("zabbix-server", "zabbix-agent2", "mariadb", "apache2", "grafana-server", "sennaguard",
+              "noc-analista", "sg-tunnel", "sg-webhook-sync.timer"):
+        estado = subprocess.run(["systemctl", "is-active", s], capture_output=True, text=True).stdout.strip()
+        (ok if estado == "active" else ruim)(f"{s}: {estado}")
+
+
+def painel():
+    secao("Painel e IA local")
+    st, _, _ = http("http://127.0.0.1:8010/sennaguard/")
+    (ok if st == 200 else ruim)(f"SennaGuard respondendo (HTTP {st})")
+    local = ssl.create_default_context()  # Grafana local usa o certificado da CA própria do NOC
+    local.check_hostname, local.verify_mode = False, ssl.CERT_NONE
+    st, corpo, _ = http("https://127.0.0.1:3000/api/health", contexto=local)
+    if st == 200:
+        ok(f"Grafana respondendo (v{json.loads(corpo).get('version')}, banco {json.loads(corpo).get('database')})")
+    else:
+        ruim(f"Grafana não responde (HTTP {st})")
+    st, corpo, _ = http("http://127.0.0.1:8765/saude")
+    if st == 200:
+        ok(f"Analista IA no ar, provedor principal: {json.loads(corpo).get('provedor')}")
+    else:
+        ruim(f"Analista IA não responde (HTTP {st})")
+
+
+# ------------------------------------------------------------------ IAs
+def ias():
+    secao("IAs (cota e resposta)")
+    chave = Path("/root/.groq_key").read_text().strip()
+    t = time.time()
+    st, corpo, cab = http("https://api.groq.com/openai/v1/chat/completions",
+                          {"model": "openai/gpt-oss-120b", "messages": [{"role": "user", "content": "ok"}],
+                           "max_tokens": 5, "reasoning_effort": "low"},
+                          {"Authorization": f"Bearer {chave}"}, timeout=20)
+    cab = {k.lower(): v for k, v in cab.items()}
+    resto = int(float(cab.get("x-ratelimit-remaining-tokens", 0) or 0))
+    if st == 200:
+        msg = f"Groq ok em {time.time() - t:.1f}s · cota agora {resto}/8000 tokens/min"
+        (ok if resto >= 6000 else atencao)(msg + ("" if resto >= 6000 else " (baixa: espere ~1 min antes da demo)"))
+    elif st == 429:
+        atencao("Groq no limite agora (429): espere ~1 min antes da demo")
+    else:
+        ruim(f"Groq falhou (HTTP {st}): {corpo[:120]!r}")
+
+    chave = Path("/root/.gemini_key").read_text().strip()
+    t = time.time()
+    st, corpo, _ = http(f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key={chave}",
+                        {"contents": [{"parts": [{"text": "ok"}]}], "generationConfig": {"maxOutputTokens": 5}}, timeout=20)
+    if st == 200:
+        ok(f"Gemini (reserva) ok em {time.time() - t:.1f}s")
+    elif st in (429, 503, 504):
+        atencao(f"Gemini saturado agora (HTTP {st}) — a análise segue pela Groq")
+    else:
+        ruim(f"Gemini falhou (HTTP {st}): {corpo[:120]!r}")
+
+
+# ------------------------------------------------------------------ Zabbix
+def zabbix():
+    secao("Zabbix e alertas ativos")
+    from zbx import call
+    import analista
+    probs = call("problem.get", {"output": ["eventid", "name", "severity", "clock"], "recent": False,
+                                 "sortfield": ["eventid"], "sortorder": "DESC"})
+    ok(f"API do Zabbix respondendo ({len(probs)} problema(s) aberto(s) no total)")
+    if not probs:
+        ok("Nenhum alerta ativo: painel limpo")
+        return
+    hosts = {}
+    for ev in call("event.get", {"eventids": [p["eventid"] for p in probs], "selectHosts": ["name"], "output": ["eventid"]}):
+        hosts[ev["eventid"]] = ev["hosts"][0]["name"] if ev.get("hosts") else "?"
+    visiveis = [p for p in probs if not analista.e_ruido(p["name"])]
+    sev = {"0": "Info", "1": "Info", "2": "Aviso", "3": "Média", "4": "Alta", "5": "Desastre"}
+    if not visiveis:
+        ok(f"Só ruído aberto ({len(probs)}), que o painel esconde: painel limpo")
+        return
+    atencao(f"{len(visiveis)} alerta(s) visível(is) no painel — ligue a bancada e espere normalizar:")
+    for p in visiveis[:10]:
+        idade = int((time.time() - int(p["clock"])) / 60)
+        print(f"      {CINZA}{sev.get(p['severity'], '?'):8} {hosts.get(p['eventid'], '?'):18} "
+              f"{p['name'][:60]}  (há {idade if idade < 120 else idade // 60} {'min' if idade < 120 else 'h'}){FIM}")
+    if len(visiveis) > 10:
+        print(f"      {CINZA}... e mais {len(visiveis) - 10}{FIM}")
+
+
+# ------------------------------------------------------------------ WhatsApp / Telegram
+def whatsapp():
+    secao("WhatsApp (túnel + webhook)")
+    log = subprocess.run(["journalctl", "-u", "sg-tunnel", "--no-pager"], capture_output=True, text=True).stdout
+    urls = re.findall(r"https://[a-z0-9-]+\.trycloudflare\.com", log)
+    if not urls:
+        ruim("túnel sem URL pública")
+        return
+    url = urls[-1]
+    token = env().get("WHATSAPP_VERIFY_TOKEN", "")
+    st, corpo, _ = http(f"{url}/api/whatsapp/webhook?hub.mode=subscribe&hub.verify_token={token}&hub.challenge=chk")
+    (ok if st == 200 and corpo == b"chk" else ruim)(f"webhook público responde (HTTP {st}) em {url}")
+    try:
+        ultima = Path("/var/log/sg-webhook-sync.log").read_text().strip().splitlines()[-1]
+        (ok if url in ultima and "adia" not in ultima else atencao)(f"Meta sincronizada: {ultima[-90:]}")
+    except (OSError, IndexError):
+        atencao("sem log do sg-webhook-sync")
+
+
+def telegram_():
+    secao("Telegram")
+    e = env()
+    token = e.get("TELEGRAM_TOKEN")
+    if not token:
+        ruim("TELEGRAM_TOKEN vazio")
+        return
+    st, corpo, _ = http(f"https://api.telegram.org/bot{token}/getMe")
+    if st == 200:
+        ok(f"bot @{json.loads(corpo)['result']['username']} no ar")
+    else:
+        ruim(f"bot do Telegram não responde (HTTP {st})")
+    import sqlite3
+    con = sqlite3.connect(f"file:{e.get('SENNAGUARD_BANCO')}?mode=ro", uri=True)
+    nomes = [r[0] for r in con.execute("select nome from usuarios where ativo=1 and telegram_chat_id is not null "
+                                       "and papel in ('Administrador','Analista','Operador')")]
+    con.close()
+    (ok if nomes else atencao)(f"{len(nomes)} pessoa(s) da equipe recebem no Telegram: {', '.join(nomes) or '—'}")
+
+
+# ------------------------------------------------------------------ VM
+def recursos():
+    secao("Recursos da VM")
+    d = shutil.disk_usage("/")
+    uso = d.used / d.total * 100
+    (ok if uso < 85 else atencao)(f"disco / {uso:.0f}% usado ({d.free / 2**30:.0f} GB livres)")
+    mem = dict(l.split(":", 1) for l in Path("/proc/meminfo").read_text().splitlines())
+    livre = int(mem["MemAvailable"].split()[0]) / 2**20
+    (ok if livre > 0.8 else atencao)(f"memória disponível {livre:.1f} GB")
+    carga = Path("/proc/loadavg").read_text().split()[0]
+    ok(f"carga {carga}")
+
+
+if __name__ == "__main__":
+    inicio = time.time()
+    print(f"{NEG}SennaGuard — checagem pré-apresentação{FIM}  {CINZA}{time.strftime('%d/%m %H:%M:%S')}{FIM}")
+    for nome, fn in (("serviços", servicos), ("painel", painel), ("IAs", ias), ("Zabbix", zabbix),
+                     ("WhatsApp", whatsapp), ("Telegram", telegram_), ("recursos", recursos)):
+        tentar(nome, fn)
+    print()
+    if falhas:
+        print(f"{VERM}{NEG}✘ {len(falhas)} problema(s) para resolver antes de apresentar{FIM}"
+              f"{f', {len(avisos)} aviso(s)' if avisos else ''}  {CINZA}({time.time() - inicio:.0f}s){FIM}")
+        sys.exit(1)
+    if avisos:
+        print(f"{AMAR}{NEG}! Pronto, com {len(avisos)} aviso(s) acima{FIM}  {CINZA}({time.time() - inicio:.0f}s){FIM}")
+    else:
+        print(f"{VERDE}{NEG}✔ TUDO PRONTO pra apresentar{FIM}  {CINZA}({time.time() - inicio:.0f}s){FIM}")
