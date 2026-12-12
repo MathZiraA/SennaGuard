@@ -95,12 +95,16 @@ Shown at **Integra SENAI 2026** (São Paulo Hub · FIESP/SENAI): two MikroTik ro
 
 ## Team
 
-Built by a team of 8 in about 2 months, in the Computer Networks Technician program at SENAI São Caetano do Sul (Cyber & AI). Approved as capstone project.
+Built by a team of 6 in about 2 months, in the Computer Networks Technician program at SENAI São Caetano do Sul (Cyber & AI). Approved as capstone project.
 
 | Member | Role |
 | --- | --- |
 | [Matheus Ziravello](https://www.linkedin.com/in/matheusziravello) | Project lead · SennaGuard platform (FastAPI/React) · network (MikroTik, OSPF) · Zabbix · AI analyst |
-<!-- TEAM: other members -->
+| Henrique Piffer | Development and deployment |
+| Isabelly Mendes | Development and deployment |
+| Pedro Henrique | Development and deployment |
+| Denzel | Development and deployment |
+| Guilherme Antony | Development and deployment |
 
 ## Roadmap
 

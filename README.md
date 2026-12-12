@@ -106,12 +106,16 @@ Apresentado no **Integra SENAI 2026** (Hub São Paulo · FIESP/SENAI): dois Mikr
 
 ## Equipe
 
-Projeto desenvolvido em 8 pessoas, em cerca de 2 meses, no curso Técnico em Redes de Computadores do SENAI São Caetano do Sul (Cyber e IA). Aprovado como TCC.
+Projeto desenvolvido por uma equipe de 6 pessoas, em cerca de 2 meses, no curso Técnico em Redes de Computadores do SENAI São Caetano do Sul (Cyber e IA). Aprovado como TCC.
 
 | Integrante | Papel |
 | --- | --- |
 | [Matheus Ziravello](https://www.linkedin.com/in/matheusziravello) | Líder do projeto · plataforma SennaGuard (FastAPI/React) · rede (MikroTik, OSPF) · Zabbix · analista de IA |
-<!-- EQUIPE: demais integrantes -->
+| Henrique Piffer | Desenvolvimento e implantação |
+| Isabelly Mendes | Desenvolvimento e implantação |
+| Pedro Henrique | Desenvolvimento e implantação |
+| Denzel | Desenvolvimento e implantação |
+| Guilherme Antony | Desenvolvimento e implantação |
 
 ## Implantação
 
