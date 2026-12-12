@@ -1,4 +1,8 @@
-# NOC SENAI — Monitoramento de Redundância de Enlace
+# SennaGuard — NOC de Redundância Fibra x Rádio com IA
+
+**Sua rede sempre no ar. E sob controle.**
+
+[English](README.en.md) · Português
 
 ![Debian 12](https://img.shields.io/badge/Debian-12-A81D33?logo=debian&logoColor=white)
 ![Zabbix 7.0 LTS](https://img.shields.io/badge/Zabbix-7.0_LTS-D40000?logo=zabbix&logoColor=white)
@@ -8,7 +12,7 @@
 ![RouterOS 7](https://img.shields.io/badge/MikroTik-RouterOS_7-293239?logo=mikrotik&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/License-MIT-2f2f2f)
 
-Centro de Operações de Rede (NOC) que monitora a redundância **Fibra/Rádio** entre duas unidades, detecta o *failover* em segundos e investiga cada incidente com um analista assistido por IA. Projeto de TCC (SENAI, 2026) construído sobre a mesma stack de um ambiente de produção: Zabbix 7.0, Grafana, um painel web próprio (SennaGuard) e roteadores MikroTik em bancada real.
+**SennaGuard** é um Centro de Operações de Rede (NOC) que monitora a redundância **Fibra/Rádio** entre duas unidades, detecta o *failover* em segundos e investiga cada incidente com um analista assistido por IA. Projeto de TCC (SENAI, 2026) construído sobre a mesma stack de um ambiente de produção: Zabbix 7.0, Grafana, um painel web próprio (SennaGuard) e roteadores MikroTik em bancada real.
 
 ![Painel do NOC — visão do enlace em tempo real](docs/img/painel.jpg)
 
@@ -87,6 +91,27 @@ Validado com dois MikroTik hEX S (RouterOS 7.24.5) e duas antenas Ubiquiti Power
 | Enlace de rádio (ether1) | sinal de −53/−52 dBm, 0% de perda, 6,4 ms |
 | Convergência no *failover* | **3,9 s** da queda da fibra até o rádio assumir |
 | Retorno à fibra | sem perda |
+
+## Na bancada
+
+Apresentado no **Integra SENAI 2026** (Hub São Paulo · FIESP/SENAI): dois MikroTik, duas antenas Ubiquiti, switch gerenciável e o servidor Dell rodando o NOC.
+
+<p align="center">
+  <img src="docs/img/bancada/bancada-frente.jpg" width="49%" alt="Bancada do SennaGuard: painel, roteadores, antenas, switch e servidor">
+  <img src="docs/img/bancada/matheus-bancada.jpg" width="49%" alt="Matheus Ziravello na bancada do SennaGuard">
+</p>
+<p align="center">
+  <img src="docs/img/bancada/bancada-detalhe.jpg" width="98%" alt="Antenas de rádio e roteadores MikroTik na bancada">
+</p>
+
+## Equipe
+
+Projeto desenvolvido em 8 pessoas, em cerca de 2 meses, no curso Técnico em Redes de Computadores do SENAI São Caetano do Sul (Cyber e IA). Aprovado como TCC.
+
+| Integrante | Papel |
+| --- | --- |
+| [Matheus Ziravello](https://www.linkedin.com/in/matheusziravello) | Líder do projeto · plataforma SennaGuard (FastAPI/React) · rede (MikroTik, OSPF) · Zabbix · analista de IA |
+<!-- EQUIPE: demais integrantes -->
 
 ## Implantação
 
